@@ -19,7 +19,10 @@ import {
   forgetCachedTeamData,
   getCountries,
   getTeamInfo,
+  getPlayerProfile,
 } from "@/lib/api-football/cache";
+import { localizedNationality } from "@/lib/api-football/flags";
+import type { PlayerSourceInfo } from "./club/PlayerProfileEditor";
 import { getCurrentStintId } from "@/lib/coachingStints";
 import { isDetailedPosition, isPreferredFoot } from "./club/playerProfile";
 import { loadCopyablePositions, loadPlayerProfiles } from "@/lib/playerProfiles";
@@ -1420,6 +1423,41 @@ export async function setPlayerHeight(teamId: number, playerId: number, heightCm
 // go with the current spell (one row); a changed weight is a new weigh-in;
 // foot, nationality and birth date go with the player, for good — no team,
 // no spell.
+// What API-Football says about a player, for the profile editor opened from
+// the squad list — that page only has the squad (no nationality, birth date,
+// height or weight), so it's fetched (and cached) per player on open instead
+// of for the whole squad up front.
+export async function getPlayerSourceInfo(playerId: number, locale: string): Promise<PlayerSourceInfo> {
+  await requireCoach();
+  // Hand-added players (negative ids) don't exist in API-Football.
+  if (!Number.isInteger(playerId) || playerId <= 0) return {};
+  try {
+    const [profiles, countries] = await Promise.all([
+      getPlayerProfile(playerId),
+      getCountries().catch(() => [] as Country[]),
+    ]);
+    const bio = profiles[0]?.player;
+    if (!bio) return {};
+    const metric = (raw: string | null) => {
+      const match = raw?.match(/[\d.]+/);
+      return match ? Number(match[0]) : null;
+    };
+    return {
+      nationality: bio.nationality
+        ? (localizedNationality(countries, bio.nationality, locale) ?? bio.nationality)
+        : null,
+      nationalityName: bio.nationality,
+      age: bio.age,
+      birthDate: bio.birth?.date ?? null,
+      heightCm: metric(bio.height),
+      weightKg: metric(bio.weight),
+    };
+  } catch {
+    // No source data is fine — the editor just opens with what's saved.
+    return {};
+  }
+}
+
 export async function setPlayerProfile(
   teamId: number,
   playerId: number,

@@ -27,7 +27,13 @@ export function translateEventDetail(detail: string, locale: Locale): string {
 }
 
 export function eventIcon(type: string, detail: string): string {
-  if (type === "Goal") return detail === "Missed Penalty" ? "❌" : "⚽";
+  if (type === "Goal") {
+    if (detail === "Missed Penalty") return "❌";
+    // Shown next to the player who scored it — a plain ball there would
+    // read as his own goal.
+    if (detail === "Own Goal") return "🥅";
+    return "⚽";
+  }
   if (type === "Card") return detail.includes("Red") || detail.includes("Second Yellow") ? "🟥" : "🟨";
   if (type === "subst") return "🔁";
   if (type === "Var") return "📺";

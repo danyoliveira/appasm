@@ -1345,7 +1345,9 @@ export default async function PlayerDetailPage({
                     nationality: bio?.nationality
                       ? (localizedNationality(countries, bio.nationality, locale) ?? bio.nationality)
                       : null,
+                    nationalityName: bio?.nationality ?? null,
                     age: bio?.age ?? null,
+                    birthDate: bio?.birth?.date ?? null,
                     heightCm: parseMetricNumber(bio?.height),
                     weightKg: apiWeightKg,
                   }}

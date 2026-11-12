@@ -221,4 +221,39 @@ describe("getFixtureAppearances", () => {
     expect(p30?.yellow).toBe(1);
     expect(p30?.red).toBe(1);
   });
+
+  it("never counts an own goal as the player's goal (API-Football lists it under the team it counted for)", async () => {
+    const lineups: FixtureLineup[] = [
+      {
+        team: { id: 1, name: "Us", logo: "" },
+        coach: { id: 1, name: "Coach", photo: null },
+        formation: "4-4-2",
+        startXI: [{ player: { id: 40, name: "P40", number: 2, pos: "D", grid: null } }],
+        substitutes: [],
+      },
+    ];
+    // Real shape (fixture 1379346): our defender's own goal comes back with
+    // the opponent as `team` and our player as `player`.
+    const events: FixtureEvent[] = [
+      {
+        time: { elapsed: 50, extra: null },
+        team: { id: 2, name: "Them", logo: "" },
+        player: { id: 40, name: "P40" },
+        assist: { id: null, name: null },
+        type: "Goal",
+        detail: "Own Goal",
+        comments: null,
+      },
+    ];
+
+    mockedGetFixturePlayers.mockResolvedValue([]);
+    mockedGetFixtureLineups.mockResolvedValue(lineups);
+    mockedGetFixtureEvents.mockResolvedValue(events);
+
+    const result = await getFixtureAppearances(789);
+
+    expect(result.get(40)?.goals).toBe(0);
+    // Still a goal against us while he was on the pitch.
+    expect(result.get(40)?.conceded).toBe(1);
+  });
 });

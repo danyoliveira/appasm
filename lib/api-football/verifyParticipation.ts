@@ -20,8 +20,11 @@ function countEvents(events: FixtureEvent[], playerId: number) {
   let yellow = 0;
   let red = 0;
   for (const ev of events) {
-    if (ev.type === "Goal" && ev.player.id === playerId && ev.detail !== "Missed Penalty") goals++;
-    if (ev.type === "Goal" && ev.assist.id === playerId) assists++;
+    // An own goal names the player who put it into his own net (under the
+    // team it counted for) — it's never his goal, nor anyone's assist.
+    const scoredGoal = ev.type === "Goal" && ev.detail !== "Missed Penalty" && ev.detail !== "Own Goal";
+    if (scoredGoal && ev.player.id === playerId) goals++;
+    if (scoredGoal && ev.assist.id === playerId) assists++;
     if (ev.type === "Card" && ev.player.id === playerId) {
       if (ev.detail.includes("Red") || ev.detail.includes("Second Yellow")) red++;
       else yellow++;

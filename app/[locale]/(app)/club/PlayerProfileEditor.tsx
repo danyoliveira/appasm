@@ -2,14 +2,14 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import Icon from "@/components/Icon";
 import CountryCombobox, { type ComboboxCountry } from "@/components/CountryCombobox";
 import { findCountryForNationality } from "@/lib/api-football/flags";
 import { createClient } from "@/lib/supabase/client";
 import { cropToSquare } from "@/lib/cropToSquare";
-import { setPlayerProfile } from "../actions";
+import { getPlayerSourceInfo, setPlayerProfile } from "../actions";
 import { translatePosition } from "./playerShared";
 import {
   DETAILED_POSITIONS,
@@ -31,8 +31,13 @@ const labelClass = "block text-sm font-medium";
 // hint of an empty field — so it's clear what's used until the coach fills
 // it in (and that there's nothing, where there isn't).
 export interface PlayerSourceInfo {
+  // Display form (in the app's language), for the hint.
   nationality?: string | null;
+  // The source's own name for it, matched against `countries` to pre-fill
+  // the picker.
+  nationalityName?: string | null;
   age?: number | null;
+  birthDate?: string | null;
   heightCm?: number | null;
   weightKg?: number | null;
 }
@@ -50,7 +55,7 @@ export default function PlayerProfileEditor({
   profile,
   photo = null,
   countries,
-  source,
+  source: sourceProp,
   variant = "button",
 }: {
   teamId: number;
@@ -81,6 +86,12 @@ export default function PlayerProfileEditor({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [failed, setFailed] = useState(false);
   const [isSaving, startSaving] = useTransition();
+  const locale = useLocale();
+  // Fetched on open when the caller had no source info to pass in.
+  const [fetchedSource, setFetchedSource] = useState<PlayerSourceInfo | null>(null);
+  const [loadingSource, setLoadingSource] = useState(false);
+  const sourceRequest = useRef(0);
+  const source = sourceProp ?? fetchedSource ?? undefined;
 
   useEffect(() => {
     if (!open) return;
@@ -91,14 +102,45 @@ export default function PlayerProfileEditor({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open]);
 
+  // Only fills fields that are still empty, so it's safe to apply after the
+  // dialog is already open (and the coach may have started typing).
+  function prefillFromSource(src: PlayerSourceInfo) {
+    const country = findCountryForNationality(countries, src.nationalityName)?.name ?? src.nationalityName ?? null;
+    if (country) setNationality((current) => current ?? country);
+    const birth = src.birthDate && /^\d{4}-\d{2}-\d{2}$/.test(src.birthDate) ? src.birthDate : null;
+    if (birth) setBirthDate((current) => current || birth);
+    if (src.heightCm != null) setHeight((current) => current || String(src.heightCm));
+    if (src.weightKg != null) setWeight((current) => current || String(src.weightKg));
+  }
+
   function openEditor() {
     setPrimary(profile.primaryPosition ?? "");
     setSecondary(profile.secondaryPosition ?? "");
     setFoot(profile.preferredFoot);
+    // What the coach set wins; anything they haven't starts from what the
+    // external source already says, so it only needs confirming/correcting.
     setNationality(findCountryForNationality(countries, profile.nationality)?.name ?? profile.nationality);
     setBirthDate(profile.birthDate ?? "");
     setHeight(profile.heightCm != null ? String(profile.heightCm) : "");
     setWeight(profile.weightKg != null ? String(profile.weightKg) : "");
+    if (source) {
+      prefillFromSource(source);
+    } else if (playerId > 0) {
+      // Opened from the squad list, which doesn't carry the player's bio:
+      // fetch it now (cached server-side, so reopening is free).
+      const requestId = ++sourceRequest.current;
+      setLoadingSource(true);
+      getPlayerSourceInfo(playerId, locale)
+        .then((src) => {
+          if (requestId !== sourceRequest.current) return;
+          setFetchedSource(src);
+          prefillFromSource(src);
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (requestId === sourceRequest.current) setLoadingSource(false);
+        });
+    }
     setPhotoUrl(profile.photoUrl);
     setPhotoFailed(false);
     setFailed(false);
@@ -150,7 +192,12 @@ export default function PlayerProfileEditor({
           birthDate: birthDate || null,
           photoUrl,
           heightCm: toNumber(height),
-          weightKg: toNumber(weight),
+          // Weight is a history of weigh-ins: the source's figure left
+          // untouched isn't one, so it isn't logged as today's.
+          weightKg:
+            profile.weightKg == null && source?.weightKg != null && toNumber(weight) === source.weightKg
+              ? null
+              : toNumber(weight),
         });
         setOpen(false);
         router.refresh();
@@ -222,6 +269,7 @@ export default function PlayerProfileEditor({
               <h2 className="text-base font-semibold">{t("playerProfileEditTitle")}</h2>
               {playerName && <p className="text-sm font-medium text-accent">{playerName}</p>}
               <p className="mt-1 text-xs text-muted">{t("playerProfileHint")}</p>
+              {loadingSource && <p className="mt-1 text-xs text-muted">{t("playerProfileSourceLoading")}</p>}
 
               <div className="mt-4 flex items-center gap-3">
                 <button

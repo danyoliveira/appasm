@@ -63,6 +63,7 @@
     "playerProfilePhotoHint": "Substitui a foto da fonte externa. Fica com o jogador para sempre.",
     "playerProfileSourceNone": "A fonte externa não tem este dado.",
     "playerProfileSourceValue": "Fonte externa: {value}",
+    "playerProfileSourceLoading": "A carregar dados da fonte externa...",
     "playerProfileSectionPersonal": "Dados pessoais",
     "playerProfileSectionField": "Em campo",
     "nationalityUnknown": "Nacionalidade desconhecida",
