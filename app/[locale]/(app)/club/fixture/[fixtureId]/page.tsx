@@ -7,7 +7,10 @@ import {
   getFixtureEvents,
   getFixtureLineups,
   getFixtureStatistics,
+  getSquad,
 } from "@/lib/api-football/cache";
+import { layoutLineup, type LineupLayout } from "@/lib/lineupFallback";
+import type { FixtureLineup } from "@/lib/api-football/client";
 import PitchDiagram from "./PitchDiagram";
 import BackLink from "../../../BackLink";
 import FixtureHeroAccent from "../../../FixtureHeroAccent";
@@ -103,8 +106,23 @@ export default async function FixtureDetailPage({
       })
     : null;
 
-  const homeLineup = lineups.find((l) => l.team.id === detail!.teams.home.id);
-  const awayLineup = lineups.find((l) => l.team.id === detail!.teams.away.id);
+  // A lineup without pitch positions is drawn from each player's squad
+  // position instead (or listed, when too many are unknown).
+  const layoutFor = async (lineup: FixtureLineup | undefined): Promise<LineupLayout | null> => {
+    if (!lineup) return null;
+    if (lineup.startXI.length > 0 && lineup.startXI.every((p) => p.player.grid)) return { kind: "exact", lineup };
+    const squad = await getSquad(lineup.team.id).catch(() => []);
+    const positionById = new Map((squad[0]?.players ?? []).map((p) => [p.id, p.position]));
+    return layoutLineup(lineup, positionById);
+  };
+  const [homeLayout, awayLayout] = await Promise.all([
+    layoutFor(lineups.find((l) => l.team.id === detail!.teams.home.id)),
+    layoutFor(lineups.find((l) => l.team.id === detail!.teams.away.id)),
+  ]);
+  const homeLineup = homeLayout?.lineup;
+  const awayLineup = awayLayout?.lineup;
+  const canDrawPitch = homeLayout?.kind !== "listOnly" && awayLayout?.kind !== "listOnly";
+  const pitchIsApproximate = homeLayout?.kind === "approximate" || awayLayout?.kind === "approximate";
   const homeStats = statistics.find((s) => s.team.id === detail!.teams.home.id);
   const awayStats = statistics.find((s) => s.team.id === detail!.teams.away.id);
   const statTypes = Array.from(
@@ -207,15 +225,22 @@ export default async function FixtureDetailPage({
       {homeLineup && awayLineup && (
         <section className="mt-10">
           <h2 className="text-lg font-semibold">{t("lineupsTitle")}</h2>
-          <div className="mt-4">
-            <PitchDiagram
-              home={homeLineup}
-              away={awayLineup}
-              events={events}
-              locale={locale}
-              assistLabel={t("assistLabel")}
-            />
-          </div>
+          {canDrawPitch ? (
+            <div className="mt-4">
+              <PitchDiagram
+                home={homeLineup}
+                away={awayLineup}
+                events={events}
+                locale={locale}
+                assistLabel={t("assistLabel")}
+              />
+              {pitchIsApproximate && (
+                <p className="mx-auto mt-2 max-w-lg text-center text-[11px] text-muted">{t("lineupApproximateNote")}</p>
+              )}
+            </div>
+          ) : (
+            <p className="mt-2 text-xs text-muted">{t("lineupNoPositionsNote")}</p>
+          )}
 
           <div className="mt-6 grid gap-4 sm:grid-cols-2">
             {[homeLineup, awayLineup].map((lineup) => (
@@ -232,6 +257,20 @@ export default async function FixtureDetailPage({
                   <p className="mt-1 text-xs text-muted">
                     {t("coachLabel")}: {lineup.coach.name}
                   </p>
+                )}
+                {!canDrawPitch && (
+                  <>
+                    <h4 className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">
+                      {t("startingElevenTitle")}
+                    </h4>
+                    {/* Same chips as the bench, fed the starters. */}
+                    <LineupSubsList
+                      lineup={{ ...lineup, substitutes: lineup.startXI }}
+                      events={events}
+                      locale={locale}
+                      assistLabel={t("assistLabel")}
+                    />
+                  </>
                 )}
                 <h4 className="mt-3 text-xs font-semibold uppercase tracking-wide text-muted">
                   {t("substitutesTitle")}

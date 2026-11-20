@@ -37,7 +37,18 @@ function TeamPlayers({
   });
 
   const rowNumbers = Array.from(rows.keys()).sort((a, b) => a - b);
-  const maxRow = Math.max(...rowNumbers, 1);
+  // Outfield lines (everything but the keeper's row), in order from our
+  // own goal outwards — spread over the team's whole half so a 4-2-3-1's
+  // four lines don't crowd into a quarter of the pitch.
+  const outfieldRows = rowNumbers.filter((r) => r !== 1);
+  const NEAR = 78; // first line (defence), % from the top for the home side
+  const FAR = 57; // last line (attack), kept clear of the halfway line
+  const lineTop = (row: number) => {
+    const i = outfieldRows.indexOf(row);
+    const t = outfieldRows.length <= 1 ? 0.5 : i / (outfieldRows.length - 1);
+    const home = NEAR - t * (NEAR - FAR);
+    return side === "home" ? home : 100 - home;
+  };
 
   return (
     <>
@@ -47,35 +58,30 @@ function TeamPlayers({
           .slice()
           .sort((a, b) => (parseGrid(a.player.grid)?.[1] ?? 0) - (parseGrid(b.player.grid)?.[1] ?? 0))
           .map((p, idx, arr) => {
+            // A player API-Football lists without an id (null) needs a
+            // unique key of its own and can't link to a player page.
+            const hasId = p.player.id != null;
+            const key = hasId ? p.player.id : `noid-${row}-${idx}-${p.player.number}`;
             const horizontalPct = ((idx + 1) / (arr.length + 1)) * 100;
-            const outfieldLines = Math.max(maxRow - 1, 1);
-            const lineT = row === 1 ? 0 : (row - 2) / Math.max(outfieldLines - 1, 1);
-            const verticalPct =
-              row === 1
-                ? side === "home"
-                  ? 94
-                  : 6
-                : side === "home"
-                  ? 80 - lineT * 26
-                  : 20 + lineT * 26;
-            const isGK = p.player.pos === "G";
-            const evts = playerEvents(p.player.id, events);
+            const verticalPct = row === 1 ? (side === "home" ? 92 : 8) : lineTop(row);
+            const isGK = row === 1 || p.player.pos === "G";
+            const evts = hasId ? playerEvents(p.player.id, events) : [];
             const content = (
               <>
                 <div className="relative">
                   <div
-                    className={`flex h-9 w-9 items-center justify-center rounded-full text-xs font-bold shadow ring-2 ${
-                      side === "home" ? "bg-white text-black" : "bg-slate-900 text-white"
-                    } ${isGK ? "ring-yellow-400" : side === "home" ? "ring-black/10" : "ring-white/40"}`}
+                    className={`flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold tabular-nums shadow-md ring-2 sm:h-10 sm:w-10 ${
+                      side === "home" ? "bg-white text-slate-900" : "bg-slate-900 text-white"
+                    } ${isGK ? "ring-yellow-400" : side === "home" ? "ring-black/10" : "ring-white/50"}`}
                   >
                     {p.player.number}
                   </div>
                   {evts.length > 0 && (
-                    <div className="absolute -right-2 -top-2 flex -space-x-1">
+                    <div className="absolute -right-2.5 -top-1.5 flex flex-col gap-0.5">
                       {evts.slice(0, 3).map((ev, idx) => (
                         <span
                           key={idx}
-                          className="flex h-4 w-4 items-center justify-center rounded-full bg-black/70 text-[9px] leading-none ring-1 ring-white/60"
+                          className="flex h-4 w-4 items-center justify-center rounded-full bg-white text-[9px] leading-none shadow ring-1 ring-black/10"
                         >
                           {eventIcon(ev.type, ev.detail)}
                         </span>
@@ -83,7 +89,7 @@ function TeamPlayers({
                     </div>
                   )}
                 </div>
-                <span className="mt-1.5 max-w-[66px] truncate rounded bg-black/60 px-1 text-center text-[9px] font-medium text-white">
+                <span className="mt-1 max-w-[84px] truncate rounded-md bg-black/75 px-1.5 py-0.5 text-center text-[10px] font-medium leading-tight text-white shadow">
                   {shortenPlayerName(p.player.name)}
                 </span>
                 {evts.length > 0 && (
@@ -100,12 +106,12 @@ function TeamPlayers({
             const style = { left: `${horizontalPct}%`, top: `${verticalPct}%` };
             // Players without a page of their own (e.g. an ASM Live Mode
             // opponent typed by name) aren't links.
-            return isLinkable(p.player.id) ? (
-              <Link key={p.player.id} href={`/club/player/${p.player.id}`} className={className} style={style}>
+            return hasId && isLinkable(p.player.id) ? (
+              <Link key={key} href={`/club/player/${p.player.id}`} className={className} style={style}>
                 {content}
               </Link>
             ) : (
-              <div key={p.player.id} className={className} style={style}>
+              <div key={key} className={className} style={style}>
                 {content}
               </div>
             );
@@ -214,13 +220,15 @@ export default function PitchDiagram({
   const isLinkable = (id: number) => !linkable || linkable.has(id);
 
   return (
-    <div>
-      <div className="flex items-center justify-between gap-2 px-1">
-        <TeamLabel lineup={home} align="left" side="home" />
-        <TeamLabel lineup={away} align="right" side="away" />
+    <div className="mx-auto w-full max-w-lg">
+      {/* Each side's label sits next to its own half: away on top, home
+          below (they used to share one row above the pitch, with home on
+          the left but playing at the bottom). */}
+      <div className="flex items-center px-1">
+        <TeamLabel lineup={away} align="left" side="away" />
       </div>
 
-      <div className="relative mx-auto mt-3 aspect-[3/4.4] w-full max-w-lg">
+      <div className="relative mt-2 aspect-[3/4.4] w-full">
         <div
           className="absolute inset-0 overflow-hidden rounded-xl shadow-inner"
           style={{
@@ -243,6 +251,10 @@ export default function PitchDiagram({
           <TeamPlayers lineup={home} side="home" events={events} locale={locale} assistLabel={assistLabel} isLinkable={isLinkable} />
           <TeamPlayers lineup={away} side="away" events={events} locale={locale} assistLabel={assistLabel} isLinkable={isLinkable} />
         </div>
+      </div>
+
+      <div className="mt-2 flex items-center px-1">
+        <TeamLabel lineup={home} align="left" side="home" />
       </div>
     </div>
   );

@@ -38,8 +38,12 @@ export default function LineupSubsList({
 
   return (
     <div className="mt-2 grid grid-cols-2 gap-1.5">
-      {lineup.substitutes.map((p) => {
-        const evts = playerEvents(p.player.id, events);
+      {lineup.substitutes.map((p, index) => {
+        // API-Football sometimes lists a player with no id (null) — keep
+        // the key unique and don't link to a page that can't exist.
+        const hasId = p.player.id != null;
+        const key = hasId ? p.player.id : `noid-${index}-${p.player.number}-${p.player.name}`;
+        const evts = hasId ? playerEvents(p.player.id, events) : [];
         const content = (
           <>
             <span
@@ -71,16 +75,16 @@ export default function LineupSubsList({
           </>
         );
         const className = "group relative flex items-center gap-1.5 rounded-full bg-background px-2 py-1 text-xs";
-        return !linkablePlayerIds || linkablePlayerIds.includes(p.player.id) ? (
+        return hasId && (!linkablePlayerIds || linkablePlayerIds.includes(p.player.id)) ? (
           <Link
-            key={p.player.id}
+            key={key}
             href={`/club/player/${p.player.id}`}
             className={`${className} transition-colors hover:bg-border`}
           >
             {content}
           </Link>
         ) : (
-          <div key={p.player.id} className={className}>
+          <div key={key} className={className}>
             {content}
           </div>
         );
