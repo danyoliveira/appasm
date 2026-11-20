@@ -28,6 +28,9 @@ import {
   fetchFixtureStatistics,
   fetchPredictions,
   fetchPlayerSeasonStatsById,
+  fetchLeagueSeasonFixtures,
+  fetchFixturesByIds,
+  type FixtureFull,
   type TeamSearchResult,
   type SquadResponse,
   type Fixture,
@@ -328,6 +331,23 @@ export const getFixtureStatistics = (fixtureId: number) =>
   cached<FixtureTeamStatistics[]>(`fixture:${fixtureId}:stats`, null, TTL_MS.fixturePlayers, () =>
     fetchFixtureStatistics(fixtureId),
   );
+
+export const getLeagueSeasonFixtures = (league: number, season: number) =>
+  cached<Fixture[]>(
+    `league:${league}:${season}:fixtures`,
+    null,
+    TTL_MS.seasonFixtures,
+    () => fetchLeagueSeasonFixtures(league, season),
+  );
+
+// Only ever asked for finished games, whose events and stats are fixed —
+// hence the long post-match TTL. Sorted ids make the key order-independent.
+export const getFixturesByIds = (ids: number[]) => {
+  const sorted = [...ids].sort((a, b) => a - b).slice(0, 20);
+  return cached<FixtureFull[]>(`fixtures:ids:${sorted.join("-")}`, null, TTL_MS.fixturePlayers, () =>
+    fetchFixturesByIds(sorted),
+  );
+};
 
 export const getPredictions = (fixtureId: number) =>
   cached<FixturePrediction[]>(`fixture:${fixtureId}:predictions`, null, TTL_MS.predictions, () =>

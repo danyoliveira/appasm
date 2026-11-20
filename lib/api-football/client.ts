@@ -126,6 +126,8 @@ export interface Fixture {
     // "NS" not started, "FT" finished, "PST" postponed, "CANC" cancelled…
     // (see lib/api-football/fixtureStatus.ts).
     status?: { short: string };
+    // "Name, Country" or just "Name"; null until one is appointed.
+    referee?: string | null;
   };
   league: { id: number; name: string; logo: string };
   teams: {
@@ -369,7 +371,7 @@ export interface FixtureDetail {
     referee: string | null;
     status: { long: string; short: string; elapsed: number | null };
   };
-  league: { id: number; name: string; logo: string; round: string };
+  league: { id: number; name: string; logo: string; round: string; season?: number };
   teams: {
     home: { id: number; name: string; logo: string; winner: boolean | null };
     away: { id: number; name: string; logo: string; winner: boolean | null };
@@ -446,6 +448,24 @@ export interface FixturePrediction {
     goals: { home: string; away: string };
     total: { home: string; away: string };
   };
+}
+
+// Every fixture of one competition in one season (played and to play) — the
+// only way to find a referee's other games, as /fixtures can't filter by
+// referee.
+export function fetchLeagueSeasonFixtures(league: number, season: number) {
+  return callApiFootball<Fixture[]>("/fixtures", { league, season });
+}
+
+// A fixture fetched through `ids` comes back whole: its events and team
+// statistics ride along, so up to 20 games cost a single request.
+export interface FixtureFull extends FixtureDetail {
+  events?: FixtureEvent[];
+  statistics?: FixtureTeamStatistics[];
+}
+
+export function fetchFixturesByIds(ids: number[]) {
+  return callApiFootball<FixtureFull[]>("/fixtures", { ids: ids.slice(0, 20).join("-") });
 }
 
 export function fetchPredictions(fixtureId: number) {

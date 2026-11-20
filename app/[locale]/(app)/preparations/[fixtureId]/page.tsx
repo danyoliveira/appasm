@@ -42,6 +42,9 @@ import { positionsShort } from "../../club/playerProfile";
 import { getLiveSession, type LiveSessionInfo } from "../liveStatsActions";
 import TeamCrest from "@/components/TeamCrest";
 import OpponentScouting from "../../OpponentScouting";
+import RefereeProfile from "../../RefereeProfile";
+import { loadRefereeProfile, type RefereeProfile as RefereeProfileData } from "@/lib/refereeProfile";
+import type { FixtureDetail } from "@/lib/api-football/client";
 import { loadLiveScores, withLiveScore } from "@/lib/liveScores";
 
 interface PreparationMatch {
@@ -96,6 +99,9 @@ export default async function PreparationDetailPage({
   const ourTeam = ourTeamInfo[0]?.team ?? null;
 
   let match: PreparationMatch | null = null;
+  // The API-Football fixture behind a real (non-manual) preparation — what
+  // the referee card reads its referee, competition and season from.
+  let realFixture: FixtureDetail | null = null;
   // Set once the preparation is finished (Concluída) — read-only from then.
   let finishedAt: string | null = null;
   // A game the coach hasn't started preparing: nobody else gets in (they
@@ -205,6 +211,7 @@ export default async function PreparationDetailPage({
         : null;
 
     if (fixture && opponent) {
+      realFixture = fixture;
       match = {
         opponentId: opponent.id,
         opponentName: opponent.name,
@@ -300,6 +307,11 @@ export default async function PreparationDetailPage({
   // Hoisted out of `match.opponentId` — a plain const narrows cleanly across
   // the awaits and closures below, where the nested property wouldn't.
   const opponentId = match?.opponentId ?? null;
+
+  // Started now, awaited with the scouting data below — it doesn't depend
+  // on any of it.
+  const refereePromise: Promise<RefereeProfileData | null> =
+    match && realFixture ? loadRefereeProfile(realFixture) : Promise.resolve(null);
 
   if (match && opponentId != null) {
     try {
@@ -527,6 +539,21 @@ export default async function PreparationDetailPage({
     />
     )
   );
+  const refereeProfile = await refereePromise;
+  const generalInfoWithReferee = match && (
+    <>
+      {generalInfoContent}
+      {refereeProfile && (
+        <RefereeProfile
+          t={t}
+          locale={locale}
+          profile={refereeProfile}
+          highlightTeamIds={[teamId, opponentId].filter((id): id is number => id != null)}
+          allRefereesHref={realFixture ? `/referees?league=${realFixture.league.id}` : undefined}
+        />
+      )}
+    </>
+  );
 
   // Rendered twice (normal width, then focus mode's wider layout) instead
   // of passed down as a function — Server Components can't hand a function
@@ -721,7 +748,7 @@ export default async function PreparationDetailPage({
 
           <div className="mt-6">
             <PreparationTabs
-              generalInfoContent={generalInfoContent}
+              generalInfoContent={generalInfoWithReferee}
               preGameContent={preGameContent}
               preGameContentFocus={preGameContentFocus}
               inGameContent={inGameContent}

@@ -35,6 +35,17 @@ function ClubIcon() {
   );
 }
 
+// A whistle.
+function RefereeIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" strokeWidth={1.75}>
+      <circle cx="9" cy="14" r="5" stroke="currentColor" />
+      <path d="M13.5 11.5 20 9V6h-9.5" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="9" cy="14" r="1.25" fill="currentColor" />
+    </svg>
+  );
+}
+
 function ProfileIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" strokeWidth={1.75}>
@@ -85,6 +96,7 @@ export default function DashboardSidebar({ fullName, email, avatarUrl, showArchi
       icon: <PreparationIcon />,
       exact: false,
     },
+    { href: "/referees", label: t("navReferees"), icon: <RefereeIcon />, exact: false },
     { href: "/profile", label: t("navProfile"), icon: <ProfileIcon />, exact: false },
     ...(showArchive
       ? [{ href: "/archive", label: t("navArchive"), icon: <ArchiveIcon />, exact: false }]
