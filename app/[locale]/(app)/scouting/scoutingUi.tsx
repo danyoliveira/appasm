@@ -34,8 +34,12 @@ export const STATUS_CLASSES: Record<PlayerStatus, string> = {
   discarded: "bg-red-500/10 text-red-600 ring-red-500/30 dark:text-red-400",
 };
 
-export function StatusBadge({ value, size = "sm" }: { value: PlayerStatus; size?: "sm" | "xs" }) {
+export function StatusBadge({ value, size = "sm" }: { value: PlayerStatus | null; size?: "sm" | "xs" }) {
   const t = useTranslations("dashboard");
+  if (value == null) {
+    // No status yet (no report written).
+    return <span className={`text-muted ${size === "xs" ? "text-[11px]" : "text-xs"}`}>{t("scoutingStatusNone")}</span>;
+  }
   return (
     <span
       className={`inline-flex shrink-0 items-center rounded-full font-medium ring-1 ${STATUS_CLASSES[value]} ${

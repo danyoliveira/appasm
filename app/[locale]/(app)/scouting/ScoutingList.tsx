@@ -55,7 +55,8 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<PositionGroup | "all">("all");
   const [recommendation, setRecommendation] = useState<Recommendation | "all">("all");
-  const [status, setStatus] = useState<PlayerStatus | "all">("all");
+  // "none" = players with no status yet (no report written).
+  const [status, setStatus] = useState<PlayerStatus | "all" | "none">("all");
   const [sort, setSort] = useState<SortKey>("recent");
 
   const [comparing, setComparing] = useState(false);
@@ -76,7 +77,7 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
       (r) =>
         (group === "all" || r.group === group) &&
         (recommendation === "all" || r.latestRecommendation === recommendation) &&
-        (status === "all" || r.tracking?.status === status) &&
+        (status === "all" || (status === "none" ? r.tracking?.status == null : r.tracking?.status === status)) &&
         (!q || normalize(r.name).includes(q) || (r.clubName != null && normalize(r.clubName).includes(q))),
     );
     return filtered.sort((a, b) => {
@@ -187,11 +188,12 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
             {isCoach && (
               <select
                 value={status}
-                onChange={(e) => setStatus(e.target.value as PlayerStatus | "all")}
+                onChange={(e) => setStatus(e.target.value as PlayerStatus | "all" | "none")}
                 aria-label={t("scoutingStatusLabel")}
                 className={`${select} lg:w-40`}
               >
                 <option value="all">{t("scoutingFilterAllStatuses")}</option>
+                <option value="none">{t("scoutingStatusNone")}</option>
                 {PLAYER_STATUSES.map((s) => (
                   <option key={s} value={s}>
                     {t(`scoutingStatus_${s}`)}

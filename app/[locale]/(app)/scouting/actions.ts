@@ -15,6 +15,7 @@ import {
   isCriterionArea,
   isPlayerStatus,
   reorderShortlist,
+  statusAfterNewReport,
   type PlayerStatus,
   type CriterionArea,
   type PositionGroup,
@@ -298,6 +299,27 @@ export async function saveScoutingReport(
     .single();
   if (error) throw new Error(error.message);
 
+  // First report → a player without a status becomes "observed" (a status
+  // the coach already set is left alone).
+  const { data: trackingRow } = await supabase
+    .from("scouting_player_tracking")
+    .select("status")
+    .eq("scouting_player_id", playerId)
+    .maybeSingle();
+  const currentStatus = isPlayerStatus(trackingRow?.status) ? trackingRow.status : null;
+  if (currentStatus == null) {
+    const now = new Date().toISOString();
+    await supabase.from("scouting_player_tracking").upsert(
+      {
+        scouting_player_id: playerId,
+        status: statusAfterNewReport(currentStatus),
+        status_changed_at: now,
+        updated_at: now,
+      },
+      { onConflict: "scouting_player_id" },
+    );
+  }
+
   // The newest report's (API-linked) club is the player's current club.
   if (row.club_id != null) {
     const { count } = await supabase
@@ -331,9 +353,10 @@ export async function deleteScoutingReport(id: string) {
 
 // --- Decision tracking (coach only) -------------------------------------------
 
-export async function setScoutingPlayerStatus(playerId: string, status: PlayerStatus) {
+// null clears the status (back to "no status").
+export async function setScoutingPlayerStatus(playerId: string, status: PlayerStatus | null) {
   const { supabase } = await requireCoach();
-  if (!isPlayerStatus(status)) throw new Error("Invalid status");
+  if (status != null && !isPlayerStatus(status)) throw new Error("Invalid status");
   const now = new Date().toISOString();
   const { error } = await supabase
     .from("scouting_player_tracking")

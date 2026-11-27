@@ -1217,6 +1217,8 @@
     "scoutingBoardHowTo": "Fais glisser une carte vers une autre colonne, ou utilise ses boutons : ‹ recule d'une étape, le bouton du milieu avance, ⋯ choisit n'importe quel statut (y compris Écarté).",
     "scoutingBoardMoveToStatus": "Passer à {status}",
     "scoutingBoardDropHere": "Dépose ici",
-    "scoutingBoardClosed": "Clôturés — Recruté et Écarté ({count})"
+    "scoutingBoardClosed": "Clôturés — Recruté et Écarté ({count})",
+    "scoutingStatusNone": "Sans statut",
+    "scoutingBoardWithoutStatus": "{count, plural, one {# joueur sans statut (aucun rapport) n'apparaît pas sur le tableau.} other {# joueurs sans statut (aucun rapport) n'apparaissent pas sur le tableau.}}"
   }
 }

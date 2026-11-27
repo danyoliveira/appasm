@@ -24,7 +24,7 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   // Moves made here show at once (and roll back if saving fails).
-  const [statusById, setStatusById] = useState<Record<string, PlayerStatus>>({});
+  const [statusById, setStatusById] = useState<Record<string, PlayerStatus | null>>({});
   const [starredById, setStarredById] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<PositionGroup | "all">("all");
@@ -34,7 +34,9 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
   const [overColumn, setOverColumn] = useState<PlayerStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const statusOf = (r: ScoutingListRow): PlayerStatus => statusById[r.id] ?? r.tracking?.status ?? "observed";
+  // Null = no status yet (no report): those players stay off the board.
+  const statusOf = (r: ScoutingListRow): PlayerStatus | null =>
+    r.id in statusById ? statusById[r.id] : (r.tracking?.status ?? null);
   const isStarred = (r: ScoutingListRow): boolean => starredById[r.id] ?? r.tracking?.shortlisted ?? false;
 
   const visible = useMemo(() => {
@@ -82,11 +84,13 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
 
   const byStatus = (status: PlayerStatus) => visible.filter((r) => statusOf(r) === status);
   const closedCount = CLOSED.reduce((n, s) => n + byStatus(s).length, 0);
+  const withoutStatus = visible.filter((r) => statusOf(r) == null).length;
 
   // Render functions, not components: a component defined in here would be
   // a new type on every render and remount the cards mid-drag.
   function renderCard(r: ScoutingListRow) {
-    const status = statusOf(r);
+    // Only called for players in a column, so the status is set.
+    const status = statusOf(r) ?? "observed";
     const step = PIPELINE.indexOf(status);
     const prev = step > 0 ? PIPELINE[step - 1] : status === "discarded" ? "observed" : null;
     const next = step >= 0 && step < PIPELINE.length - 1 ? PIPELINE[step + 1] : null;
@@ -297,6 +301,9 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
         </div>
       </div>
       <p className="mt-2 px-1 text-xs text-muted">{t("scoutingBoardHowTo")}</p>
+      {withoutStatus > 0 && (
+        <p className="mt-1 px-1 text-xs text-muted">{t("scoutingBoardWithoutStatus", { count: withoutStatus })}</p>
+      )}
 
       {error && (
         <p role="alert" className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">

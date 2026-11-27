@@ -515,7 +515,8 @@ export function isPlayerStatus(value: unknown): value is PlayerStatus {
 
 export interface PlayerTracking {
   playerId: string;
-  status: PlayerStatus;
+  // Null = no status yet (no report written so far).
+  status: PlayerStatus | null;
   // Null for a player who was never moved (no row yet).
   statusChangedAt: string | null;
   shortlisted: boolean;
@@ -526,7 +527,7 @@ export const SCOUTING_TRACKING_COLUMNS = "scouting_player_id, status, status_cha
 
 export interface PlayerTrackingRow {
   scouting_player_id: string;
-  status: string;
+  status: string | null;
   status_changed_at: string | null;
   shortlisted: boolean;
   shortlist_order: number;
@@ -535,16 +536,22 @@ export interface PlayerTrackingRow {
 export function rowToTracking(row: PlayerTrackingRow): PlayerTracking {
   return {
     playerId: row.scouting_player_id,
-    status: isPlayerStatus(row.status) ? row.status : "observed",
+    status: isPlayerStatus(row.status) ? row.status : null,
     statusChangedAt: row.status_changed_at,
     shortlisted: row.shortlisted,
     shortlistOrder: row.shortlist_order,
   };
 }
 
-// A player with no tracking row yet: observed, not shortlisted.
+// A player with no tracking row yet: no status, not shortlisted.
 export function defaultTracking(playerId: string): PlayerTracking {
-  return { playerId, status: "observed", statusChangedAt: null, shortlisted: false, shortlistOrder: 0 };
+  return { playerId, status: null, statusChangedAt: null, shortlisted: false, shortlistOrder: 0 };
+}
+
+// The status once a new report is saved: a player without one becomes
+// "observed"; a status the coach already set is kept.
+export function statusAfterNewReport(current: PlayerStatus | null): PlayerStatus {
+  return current ?? "observed";
 }
 
 export interface ShortlistEntry {

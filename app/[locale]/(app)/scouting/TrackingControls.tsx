@@ -13,11 +13,11 @@ export default function TrackingControls({ tracking }: { tracking: PlayerTrackin
   const t = useTranslations("dashboard");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [status, setStatus] = useState<PlayerStatus>(tracking.status);
+  const [status, setStatus] = useState<PlayerStatus | null>(tracking.status);
   const [shortlisted, setShortlisted] = useState(tracking.shortlisted);
   const [failed, setFailed] = useState(false);
 
-  function changeStatus(next: PlayerStatus) {
+  function changeStatus(next: PlayerStatus | null) {
     const previous = status;
     setStatus(next);
     setFailed(false);
@@ -52,11 +52,14 @@ export default function TrackingControls({ tracking }: { tracking: PlayerTrackin
       <label className="flex items-center gap-2 text-xs text-muted">
         {t("scoutingStatusLabel")}
         <select
-          value={status}
+          value={status ?? ""}
           disabled={isPending}
-          onChange={(e) => changeStatus(e.target.value as PlayerStatus)}
-          className={`${scoutingInputClass} w-auto rounded-full py-1.5 text-xs font-medium ring-1 ${STATUS_CLASSES[status]}`}
+          onChange={(e) => changeStatus((e.target.value || null) as PlayerStatus | null)}
+          className={`${scoutingInputClass} w-auto rounded-full py-1.5 text-xs font-medium ring-1 ${
+            status ? STATUS_CLASSES[status] : "text-muted ring-border"
+          }`}
         >
+          <option value="">{t("scoutingStatusNone")}</option>
           {PLAYER_STATUSES.map((s) => (
             <option key={s} value={s}>
               {t(`scoutingStatus_${s}`)}

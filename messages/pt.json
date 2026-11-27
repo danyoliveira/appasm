@@ -1217,6 +1217,8 @@
     "scoutingBoardHowTo": "Arrasta um cartão para outra coluna, ou usa os botões no cartão: ‹ volta uma fase, o botão do meio avança, ⋯ escolhe qualquer estado (incl. Descartado).",
     "scoutingBoardMoveToStatus": "Passar para {status}",
     "scoutingBoardDropHere": "Larga aqui",
-    "scoutingBoardClosed": "Fechados — Contratado e Descartado ({count})"
+    "scoutingBoardClosed": "Fechados — Contratado e Descartado ({count})",
+    "scoutingStatusNone": "Sem estado",
+    "scoutingBoardWithoutStatus": "{count, plural, one {# jogador ainda sem estado (sem relatórios) não aparece no quadro.} other {# jogadores ainda sem estado (sem relatórios) não aparecem no quadro.}}"
   }
 }

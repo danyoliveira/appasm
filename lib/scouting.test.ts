@@ -5,6 +5,7 @@ import {
   parseCompareIds,
   reorderShortlist,
   rowToTracking,
+  statusAfterNewReport,
   cleanPositions,
   cleanRatings,
   cleanVideoLinks,
@@ -328,7 +329,7 @@ describe("criterionLabel", () => {
 });
 
 describe("tracking", () => {
-  it("falls back to 'observed' for an unknown status", () => {
+  it("treats an empty or unknown status as no status", () => {
     expect(
       rowToTracking({
         scouting_player_id: "p",
@@ -337,7 +338,13 @@ describe("tracking", () => {
         shortlisted: true,
         shortlist_order: 2,
       }),
-    ).toEqual({ playerId: "p", status: "observed", statusChangedAt: null, shortlisted: true, shortlistOrder: 2 });
+    ).toEqual({ playerId: "p", status: null, statusChangedAt: null, shortlisted: true, shortlistOrder: 2 });
+  });
+
+  it("makes a player without a status 'observed' on a new report, never overriding one", () => {
+    expect(statusAfterNewReport(null)).toBe("observed");
+    expect(statusAfterNewReport("priority")).toBe("priority");
+    expect(statusAfterNewReport("discarded")).toBe("discarded");
   });
 
   it("reorders the shortlist within a position only", () => {
