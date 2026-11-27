@@ -6,6 +6,9 @@ import {
   cleanVideoLinks,
   criterionAppliesTo,
   criterionAverages,
+  criterionLabel,
+  DEFAULT_CRITERIA,
+  SUGGESTED_CRITERIA,
   overallTimeline,
   sortCriteria,
   detailedPositionFromApi,
@@ -55,7 +58,7 @@ function criterion(
   archivedAt: string | null = null,
   extra: Partial<ScoutingCriterion> = {},
 ): ScoutingCriterion {
-  return { id, name: id, area: null, positions: [], sortOrder, archivedAt, ...extra };
+  return { id, name: id, presetKey: null, area: null, positions: [], sortOrder, archivedAt, ...extra };
 }
 
 describe("parseRatings / cleanRatings", () => {
@@ -300,5 +303,22 @@ describe("criteria by area and position", () => {
       { reportId: "old", observedOn: "2026-09-01", rating: 2 },
       { reportId: "new", observedOn: "2026-11-01", rating: 4 },
     ]);
+  });
+});
+
+describe("criterionLabel", () => {
+  const translate = (key: string) => `[${key}]`;
+
+  it("translates a criterion that comes from the app", () => {
+    expect(criterionLabel({ name: "Passe", presetKey: "passing" }, translate)).toBe("[scoutingPreset_passing]");
+  });
+
+  it("shows the coach's own name as typed", () => {
+    expect(criterionLabel({ name: "Jogo entre linhas", presetKey: null }, translate)).toBe("Jogo entre linhas");
+  });
+
+  it("gives every built-in criterion its own key", () => {
+    const keys = [...DEFAULT_CRITERIA, ...SUGGESTED_CRITERIA].map((c) => c.key);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });

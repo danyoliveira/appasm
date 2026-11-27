@@ -10,6 +10,7 @@ import type { ComboboxCountry } from "@/components/CountryCombobox";
 import {
   CRITERION_AREAS,
   criterionAppliesTo,
+  criterionLabel,
   positionGroup,
   sortCriteria,
   MAX_VIDEO_LINKS,
@@ -406,14 +407,14 @@ export default function ReportForm({
                   {items.map((c) => (
                     <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                       <span className={`text-sm ${c.archivedAt ? "text-muted" : ""}`}>
-                        {c.name}
+                        {criterionLabel(c, t)}
                         {c.archivedAt && <span className="ml-1.5 text-[11px]">({t("scoutingCriterionArchived")})</span>}
                       </span>
                       <ScorePicker
                         value={ratings[c.id] ?? null}
                         onChange={(v) => setRating(c.id, v)}
                         allowClear
-                        label={c.name}
+                        label={criterionLabel(c, t)}
                       />
                     </div>
                   ))}

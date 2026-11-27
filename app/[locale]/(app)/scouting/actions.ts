@@ -343,22 +343,27 @@ export async function ensureDefaultScoutingCriteria() {
   if ((count ?? 0) > 0) return;
   const { error } = await supabase
     .from("scouting_criteria")
-    .insert(DEFAULT_CRITERIA.map(({ name, area }, i) => ({ name, area, sort_order: i })));
+    .insert(DEFAULT_CRITERIA.map(({ key, name, area }, i) => ({ name, preset_key: key, area, sort_order: i })));
   if (error) throw new Error(error.message);
 }
 
 export interface ScoutingCriterionInput {
-  name: string;
+  // On an edit, null keeps the current name (and so a preset criterion's
+  // translated name); a name means the coach renamed it.
+  name: string | null;
   area: CriterionArea | null;
   // Empty = every position.
   positions: PositionGroup[];
 }
 
-function cleanCriterion(input: ScoutingCriterionInput) {
-  const name = input.name.trim().slice(0, 60);
-  if (!name) throw new Error("Missing name");
+function cleanName(name: string | null): string {
+  const clean = name?.trim().slice(0, 60);
+  if (!clean) throw new Error("Missing name");
+  return clean;
+}
+
+function cleanAreaAndPositions(input: ScoutingCriterionInput) {
   return {
-    name,
     area: isCriterionArea(input.area) ? input.area : null,
     positions: cleanPositions(input.positions),
   };
@@ -366,7 +371,7 @@ function cleanCriterion(input: ScoutingCriterionInput) {
 
 export async function addScoutingCriterion(input: ScoutingCriterionInput) {
   const { supabase } = await requireCoach();
-  const row = cleanCriterion(input);
+  const row = { name: cleanName(input.name), ...cleanAreaAndPositions(input) };
   const criteria = await loadCriteria(supabase);
   const next = criteria.reduce((max, c) => Math.max(max, c.sortOrder), -1) + 1;
   const { error } = await supabase.from("scouting_criteria").insert({ ...row, sort_order: next });
@@ -376,7 +381,12 @@ export async function addScoutingCriterion(input: ScoutingCriterionInput) {
 
 export async function updateScoutingCriterion(id: string, input: ScoutingCriterionInput) {
   const { supabase } = await requireCoach();
-  const { error } = await supabase.from("scouting_criteria").update(cleanCriterion(input)).eq("id", id);
+  const update =
+    input.name == null
+      ? cleanAreaAndPositions(input)
+      : // Renamed: it's the coach's own criterion now, shown as typed.
+        { name: cleanName(input.name), preset_key: null, ...cleanAreaAndPositions(input) };
+  const { error } = await supabase.from("scouting_criteria").update(update).eq("id", id);
   if (error) throw new Error(error.message);
   revalidateScouting();
 }
@@ -387,10 +397,12 @@ export async function updateScoutingCriterion(id: string, input: ScoutingCriteri
 export async function addSuggestedScoutingCriteria(): Promise<number> {
   const { supabase } = await requireCoach();
   const criteria = await loadCriteria(supabase);
-  const existing = new Set(criteria.map((c) => normalize(c.name.trim())));
+  const existingNames = new Set(criteria.map((c) => normalize(c.name.trim())));
+  const existingKeys = new Set(criteria.map((c) => c.presetKey).filter(Boolean));
   let next = criteria.reduce((max, c) => Math.max(max, c.sortOrder), -1) + 1;
-  const rows = SUGGESTED_CRITERIA.filter((s) => !existing.has(normalize(s.name))).map((s) => ({
+  const rows = SUGGESTED_CRITERIA.filter((s) => !existingKeys.has(s.key) && !existingNames.has(normalize(s.name))).map((s) => ({
     name: s.name,
+    preset_key: s.key,
     area: s.area,
     positions: s.positions,
     sort_order: next++,

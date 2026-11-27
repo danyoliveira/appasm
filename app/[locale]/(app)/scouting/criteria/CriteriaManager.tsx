@@ -7,6 +7,7 @@ import Icon from "@/components/Icon";
 import {
   CRITERION_AREAS,
   POSITION_GROUPS,
+  criterionLabel,
   sortCriteria,
   type CriterionArea,
   type PositionGroup,
@@ -24,13 +25,16 @@ import { scoutingInputClass as inputClass } from "../scoutingUi";
 
 const AREA_GROUPS: (CriterionArea | null)[] = [...CRITERION_AREAS, null];
 
+// Form state: the name field always holds text.
+type CriterionForm = Omit<ScoutingCriterionInput, "name"> & { name: string };
+
 // Area select + position chips — shared by "add" and "edit".
 function CriterionFields({
   value,
   onChange,
 }: {
-  value: ScoutingCriterionInput;
-  onChange: (next: ScoutingCriterionInput) => void;
+  value: CriterionForm;
+  onChange: (next: CriterionForm) => void;
 }) {
   const t = useTranslations("dashboard");
   const togglePosition = (g: PositionGroup) =>
@@ -86,9 +90,11 @@ export default function CriteriaManager({ criteria }: { criteria: ScoutingCriter
   const t = useTranslations("dashboard");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [draft, setDraft] = useState<ScoutingCriterionInput>({ name: "", area: "technical", positions: [] });
+  const [draft, setDraft] = useState<CriterionForm>({ name: "", area: "technical", positions: [] });
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<ScoutingCriterionInput>({ name: "", area: null, positions: [] });
+  const [editing, setEditing] = useState<CriterionForm>({ name: "", area: null, positions: [] });
+  // The name as shown when editing started (to tell a rename apart).
+  const [editingLabel, setEditingLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -117,13 +123,15 @@ export default function CriteriaManager({ criteria }: { criteria: ScoutingCriter
 
   function startEdit(c: ScoutingCriterion) {
     setEditingId(c.id);
-    setEditing({ name: c.name, area: c.area, positions: c.positions });
+    setEditing({ name: criterionLabel(c, t), area: c.area, positions: c.positions });
+    setEditingLabel(criterionLabel(c, t));
   }
 
   function saveEdit() {
     if (!editingId || !editing.name.trim()) return;
     const id = editingId;
-    const input = editing;
+    // Name left as shown: keep it (a preset criterion stays translated).
+    const input = { ...editing, name: editing.name.trim() === editingLabel ? null : editing.name };
     run(() => updateScoutingCriterion(id, input), () => setEditingId(null));
   }
 
@@ -248,7 +256,7 @@ export default function CriteriaManager({ criteria }: { criteria: ScoutingCriter
                     ) : (
                       <div className="flex items-center gap-2">
                         <div className="min-w-0 flex-1">
-                          <div className="truncate text-sm">{c.name}</div>
+                          <div className="truncate text-sm">{criterionLabel(c, t)}</div>
                           <div className="truncate text-[11px] text-muted">{positionsLabel(c)}</div>
                         </div>
                         <button
@@ -306,7 +314,7 @@ export default function CriteriaManager({ criteria }: { criteria: ScoutingCriter
             {archived.map((c) => (
               <li key={c.id} className="flex items-center gap-2 py-2">
                 <span className="flex-1 truncate text-sm text-muted">
-                  {c.name}
+                  {criterionLabel(c, t)}
                   {c.area && <span className="ml-1.5 text-[11px]">· {t(`scoutingArea_${c.area}`)}</span>}
                 </span>
                 <button

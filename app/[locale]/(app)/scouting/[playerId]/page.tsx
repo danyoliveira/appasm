@@ -11,6 +11,7 @@ import {
   CRITERION_AREAS,
   areaAverages,
   criterionAverages,
+  criterionLabel,
   overallTimeline,
   summarizeReports,
   type ScoutingCriterion,
@@ -56,13 +57,14 @@ export default async function ScoutingPlayerPage({
   const summary = summarizeReports(reports);
   const averages = criterionAverages(reports, criteria);
   const areas = areaAverages(reports, criteria);
+  const label = (c: ScoutingCriterion) => criterionLabel(c, (k) => t(k));
   const timeline = overallTimeline(reports);
   const areaLabel = (area: (typeof areas)[number]["area"]) => (area ? t(`scoutingArea_${area}`) : t("scoutingAreaNone"));
   // The radar shows areas when 3+ have scores; otherwise each criterion.
   const radarAxes: RadarAxis[] =
     areas.length >= 3
       ? areas.map((a) => ({ key: a.area ?? "none", label: areaLabel(a.area), value: a.average, count: a.count }))
-      : averages.map((a) => ({ key: a.criterion.id, label: a.criterion.name, value: a.average, count: a.count }));
+      : averages.map((a) => ({ key: a.criterion.id, label: label(a.criterion), value: a.average, count: a.count }));
   const averagesByArea = [...CRITERION_AREAS, null]
     .map((area) => ({
       area,
@@ -181,7 +183,7 @@ export default async function ScoutingPlayerPage({
                     {items.map(({ criterion, average, count }) => (
                       <div key={criterion.id}>
                         <div className="flex items-baseline justify-between gap-2 text-sm">
-                          <span className={`truncate ${criterion.archivedAt ? "text-muted" : ""}`}>{criterion.name}</span>
+                          <span className={`truncate ${criterion.archivedAt ? "text-muted" : ""}`}>{label(criterion)}</span>
                           <span className="shrink-0 tabular-nums">
                             <span className="font-medium">{formatRating(average, locale)}</span>
                             <span className="text-xs text-muted"> · {t("scoutingReportsCount", { count })}</span>
@@ -287,7 +289,7 @@ function ReportCard({
         <div className="mt-4 grid gap-x-6 gap-y-2 sm:grid-cols-2">
           {rated.map((c) => (
             <div key={c.id} className="flex items-center justify-between gap-3 text-sm">
-              <span className={`truncate ${c.archivedAt ? "text-muted" : ""}`}>{c.name}</span>
+              <span className={`truncate ${c.archivedAt ? "text-muted" : ""}`}>{criterionLabel(c, (k) => t(k))}</span>
               <span className="flex shrink-0 items-center gap-2">
                 <RatingDots value={report.ratings[c.id]} />
                 <span className="w-3 text-right text-xs font-medium tabular-nums">{report.ratings[c.id]}</span>

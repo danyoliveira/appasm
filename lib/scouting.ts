@@ -21,11 +21,11 @@ export type CriterionArea = (typeof CRITERION_AREAS)[number];
 
 // What a brand-new scouting section starts with: one criterion per area. The
 // coach renames, adds (or loads SUGGESTED_CRITERIA), reorders or archives.
-export const DEFAULT_CRITERIA: { name: string; area: CriterionArea }[] = [
-  { name: "Técnico", area: "technical" },
-  { name: "Tático", area: "tactical" },
-  { name: "Físico", area: "physical" },
-  { name: "Mental", area: "mental" },
+export const DEFAULT_CRITERIA: { key: string; name: string; area: CriterionArea }[] = [
+  { key: "technical", name: "Técnico", area: "technical" },
+  { key: "tactical", name: "Tático", area: "tactical" },
+  { key: "physical", name: "Físico", area: "physical" },
+  { key: "mental", name: "Mental", area: "mental" },
 ];
 
 export const MAX_VIDEO_LINKS = 10;
@@ -56,6 +56,9 @@ export interface ClubRef {
 export interface ScoutingCriterion {
   id: string;
   name: string;
+  // Set for criteria that come from the app: the name is shown translated
+  // (scoutingPreset_<key>). Null once the coach renames it.
+  presetKey: string | null;
   // null = "Geral" (no particular area).
   area: CriterionArea | null;
   // Position groups it's rated for; empty = every position.
@@ -97,7 +100,7 @@ export const SCOUTING_PLAYER_COLUMNS =
 export const SCOUTING_REPORT_COLUMNS =
   "id, scouting_player_id, stint_id, report_type, observed_on, match_label, competition, viewing, minutes_watched, position_played, club_id, club_name, club_logo, overall_rating, recommendation, ratings, strengths, weaknesses, summary, video_links, created_at, updated_at";
 
-export const SCOUTING_CRITERIA_COLUMNS = "id, name, area, positions, sort_order, archived_at";
+export const SCOUTING_CRITERIA_COLUMNS = "id, name, preset_key, area, positions, sort_order, archived_at";
 
 export interface ScoutingPlayerRow {
   id: string;
@@ -142,6 +145,7 @@ export interface ScoutingReportRow {
 export interface ScoutingCriterionRow {
   id: string;
   name: string;
+  preset_key: string | null;
   area: string | null;
   positions: string[] | null;
   sort_order: number;
@@ -208,6 +212,7 @@ export function rowToScoutingCriterion(row: ScoutingCriterionRow): ScoutingCrite
   return {
     id: row.id,
     name: row.name,
+    presetKey: isPresetKey(row.preset_key) ? row.preset_key : null,
     area: isCriterionArea(row.area) ? row.area : null,
     positions: cleanPositions(row.positions),
     sortOrder: row.sort_order,
@@ -406,6 +411,8 @@ export function overallTimeline(reports: ScoutingReport[]): { reportId: string; 
 }
 
 export interface SuggestedCriterion {
+  // Translation key (scoutingPreset_<key>); `name` is the stored fallback.
+  key: string;
   name: string;
   area: CriterionArea;
   positions: PositionGroup[];
@@ -416,29 +423,29 @@ const OUTFIELD: PositionGroup[] = ["defender", "midfielder", "attacker"];
 // A starting set the coach can load in one go (only the names they don't
 // have yet are added); they're the coach's to rename or archive afterwards.
 export const SUGGESTED_CRITERIA: SuggestedCriterion[] = [
-  { name: "Receção e primeiro toque", area: "technical", positions: OUTFIELD },
-  { name: "Passe", area: "technical", positions: OUTFIELD },
-  { name: "Condução", area: "technical", positions: OUTFIELD },
-  { name: "1x1 ofensivo", area: "technical", positions: ["midfielder", "attacker"] },
-  { name: "Cruzamento", area: "technical", positions: ["defender", "attacker"] },
-  { name: "Finalização", area: "technical", positions: ["midfielder", "attacker"] },
-  { name: "Jogo aéreo", area: "technical", positions: ["defender", "attacker"] },
-  { name: "Defesas e reflexos", area: "technical", positions: ["goalkeeper"] },
-  { name: "Saídas a cruzamentos", area: "technical", positions: ["goalkeeper"] },
-  { name: "Jogo de pés", area: "technical", positions: ["goalkeeper"] },
-  { name: "Posicionamento", area: "tactical", positions: [] },
-  { name: "Leitura de jogo", area: "tactical", positions: [] },
-  { name: "Comportamento sem bola", area: "tactical", positions: OUTFIELD },
-  { name: "Reação à perda", area: "tactical", positions: OUTFIELD },
-  { name: "Movimentos de rutura", area: "tactical", positions: ["midfielder", "attacker"] },
-  { name: "Velocidade", area: "physical", positions: OUTFIELD },
-  { name: "Resistência", area: "physical", positions: OUTFIELD },
-  { name: "Força nos duelos", area: "physical", positions: OUTFIELD },
-  { name: "Agilidade", area: "physical", positions: [] },
-  { name: "Concentração", area: "mental", positions: [] },
-  { name: "Tomada de decisão", area: "mental", positions: [] },
-  { name: "Personalidade e liderança", area: "mental", positions: [] },
-  { name: "Agressividade competitiva", area: "mental", positions: OUTFIELD },
+  { key: "first_touch", name: "Receção e primeiro toque", area: "technical", positions: OUTFIELD },
+  { key: "passing", name: "Passe", area: "technical", positions: OUTFIELD },
+  { key: "dribbling", name: "Condução", area: "technical", positions: OUTFIELD },
+  { key: "one_v_one", name: "1x1 ofensivo", area: "technical", positions: ["midfielder", "attacker"] },
+  { key: "crossing", name: "Cruzamento", area: "technical", positions: ["defender", "attacker"] },
+  { key: "finishing", name: "Finalização", area: "technical", positions: ["midfielder", "attacker"] },
+  { key: "aerial", name: "Jogo aéreo", area: "technical", positions: ["defender", "attacker"] },
+  { key: "shot_stopping", name: "Defesas e reflexos", area: "technical", positions: ["goalkeeper"] },
+  { key: "claiming_crosses", name: "Saídas a cruzamentos", area: "technical", positions: ["goalkeeper"] },
+  { key: "distribution", name: "Jogo de pés", area: "technical", positions: ["goalkeeper"] },
+  { key: "positioning", name: "Posicionamento", area: "tactical", positions: [] },
+  { key: "game_reading", name: "Leitura de jogo", area: "tactical", positions: [] },
+  { key: "off_ball", name: "Comportamento sem bola", area: "tactical", positions: OUTFIELD },
+  { key: "counter_press", name: "Reação à perda", area: "tactical", positions: OUTFIELD },
+  { key: "runs_in_behind", name: "Movimentos de rutura", area: "tactical", positions: ["midfielder", "attacker"] },
+  { key: "pace", name: "Velocidade", area: "physical", positions: OUTFIELD },
+  { key: "stamina", name: "Resistência", area: "physical", positions: OUTFIELD },
+  { key: "strength", name: "Força nos duelos", area: "physical", positions: OUTFIELD },
+  { key: "agility", name: "Agilidade", area: "physical", positions: [] },
+  { key: "concentration", name: "Concentração", area: "mental", positions: [] },
+  { key: "decision_making", name: "Tomada de decisão", area: "mental", positions: [] },
+  { key: "leadership", name: "Personalidade e liderança", area: "mental", positions: [] },
+  { key: "competitiveness", name: "Agressividade competitiva", area: "mental", positions: OUTFIELD },
 ];
 
 export function cleanPositions(raw: unknown): PositionGroup[] {
@@ -489,4 +496,16 @@ export function pickCurrentClub(
   const main = [...seasonTeams].filter((t) => t.id && t.name).sort((a, b) => b.minutes - a.minutes)[0];
   if (main) return toRef(main);
   return latest ? toRef(latest.team) : null;
+}
+
+const PRESET_KEYS = new Set([...DEFAULT_CRITERIA, ...SUGGESTED_CRITERIA].map((c) => c.key));
+
+export function isPresetKey(value: unknown): value is string {
+  return typeof value === "string" && PRESET_KEYS.has(value);
+}
+
+// What to call a criterion on screen: the translated preset name, or the
+// coach's own name. `translate` is next-intl's t() for "dashboard".
+export function criterionLabel(criterion: Pick<ScoutingCriterion, "name" | "presetKey">, translate: (key: string) => string) {
+  return criterion.presetKey ? translate(`scoutingPreset_${criterion.presetKey}`) : criterion.name;
 }
