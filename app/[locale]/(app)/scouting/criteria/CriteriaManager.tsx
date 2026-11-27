@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import Icon from "@/components/Icon";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import {
   CRITERION_AREAS,
   POSITION_GROUPS,
@@ -16,6 +17,7 @@ import {
 import {
   addScoutingCriterion,
   addSuggestedScoutingCriteria,
+  deleteScoutingCriterion,
   moveScoutingCriterion,
   setScoutingCriterionArchived,
   updateScoutingCriterion,
@@ -97,6 +99,9 @@ export default function CriteriaManager({ criteria }: { criteria: ScoutingCriter
   const [editingLabel, setEditingLabel] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Archived criterion waiting for "delete for good" confirmation.
+  const [deleting, setDeleting] = useState<ScoutingCriterion | null>(null);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const active = sortCriteria(criteria.filter((c) => !c.archivedAt));
   const archived = criteria.filter((c) => c.archivedAt);
@@ -325,11 +330,50 @@ export default function CriteriaManager({ criteria }: { criteria: ScoutingCriter
                 >
                   {t("scoutingCriterionRestore")}
                 </button>
+                <button
+                  type="button"
+                  disabled={isPending}
+                  onClick={() => setDeleting(c)}
+                  aria-label={`${t("deleteButton")} ${criterionLabel(c, t)}`}
+                  title={t("deleteButton")}
+                  className="flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-red-500/10 hover:text-red-600 disabled:opacity-50"
+                >
+                  <Icon name="trash" className="h-3.5 w-3.5" />
+                </button>
               </li>
             ))}
           </ul>
+          {deleteError && (
+            <p role="alert" className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
+              {deleteError}
+            </p>
+          )}
         </section>
       )}
+
+      <ConfirmDialog
+        open={deleting != null}
+        title={deleting ? criterionLabel(deleting, t) : undefined}
+        message={t("scoutingCriterionDeleteConfirm")}
+        isPending={isPending}
+        onConfirm={() => {
+          if (!deleting) return;
+          const id = deleting.id;
+          setDeleteError(null);
+          startTransition(async () => {
+            try {
+              await deleteScoutingCriterion(id);
+              setDeleting(null);
+              router.refresh();
+            } catch {
+              // Close the dialog so the error underneath the archive shows.
+              setDeleting(null);
+              setDeleteError(t("scoutingCriterionDeleteError"));
+            }
+          });
+        }}
+        onCancel={() => setDeleting(null)}
+      />
     </div>
   );
 }

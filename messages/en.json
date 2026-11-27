@@ -1167,6 +1167,8 @@
     "scoutingPreset_concentration": "Concentration",
     "scoutingPreset_decision_making": "Decision-making",
     "scoutingPreset_leadership": "Personality and leadership",
-    "scoutingPreset_competitiveness": "Competitiveness"
+    "scoutingPreset_competitiveness": "Competitiveness",
+    "scoutingCriterionDeleteConfirm": "Delete this criterion for good? The scores given with it in past reports are deleted too. This can't be undone.",
+    "scoutingCriterionDeleteError": "Couldn't delete the criterion. Please try again."
   }
 }

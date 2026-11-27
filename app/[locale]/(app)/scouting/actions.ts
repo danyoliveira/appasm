@@ -427,6 +427,15 @@ export async function moveScoutingCriterion(id: string, direction: "up" | "down"
   revalidateScouting();
 }
 
+// Permanently deletes an archived criterion and its scores on every report
+// (see delete_scouting_criterion in migration 0064).
+export async function deleteScoutingCriterion(id: string) {
+  const { supabase } = await requireCoach();
+  const { error } = await supabase.rpc("delete_scouting_criterion", { p_id: id });
+  if (error) throw new Error(error.message);
+  revalidateScouting();
+}
+
 // Archived criteria stop appearing on new reports but keep their scores on
 // old ones. Restoring puts the criterion back at the end of the list.
 export async function setScoutingCriterionArchived(id: string, archived: boolean) {

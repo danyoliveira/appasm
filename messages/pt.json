@@ -1167,6 +1167,8 @@
     "scoutingPreset_concentration": "Concentração",
     "scoutingPreset_decision_making": "Tomada de decisão",
     "scoutingPreset_leadership": "Personalidade e liderança",
-    "scoutingPreset_competitiveness": "Agressividade competitiva"
+    "scoutingPreset_competitiveness": "Agressividade competitiva",
+    "scoutingCriterionDeleteConfirm": "Apagar este critério para sempre? As notas dadas com ele em relatórios antigos também são apagadas. Isto não pode ser desfeito.",
+    "scoutingCriterionDeleteError": "Não foi possível apagar o critério. Tenta novamente."
   }
 }
