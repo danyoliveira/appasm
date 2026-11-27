@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  areaAverages,
+  cleanPositions,
   cleanRatings,
   cleanVideoLinks,
+  criterionAppliesTo,
   criterionAverages,
+  overallTimeline,
+  sortCriteria,
   detailedPositionFromApi,
   matchContextFor,
   pickCurrentClub,
@@ -44,8 +49,13 @@ function report(overrides: Partial<ScoutingReport>): ScoutingReport {
   };
 }
 
-function criterion(id: string, sortOrder: number, archivedAt: string | null = null): ScoutingCriterion {
-  return { id, name: id, sortOrder, archivedAt };
+function criterion(
+  id: string,
+  sortOrder: number,
+  archivedAt: string | null = null,
+  extra: Partial<ScoutingCriterion> = {},
+): ScoutingCriterion {
+  return { id, name: id, area: null, positions: [], sortOrder, archivedAt, ...extra };
 }
 
 describe("parseRatings / cleanRatings", () => {
@@ -223,5 +233,72 @@ describe("pickCurrentClub", () => {
 
   it("returns null with nothing to go on", () => {
     expect(pickCurrentClub([], null, [])).toBeNull();
+  });
+});
+
+describe("criteria by area and position", () => {
+  const tech = criterion("tech", 1, null, { area: "technical" });
+  const tech2 = criterion("tech2", 0, null, { area: "technical" });
+  const mental = criterion("mental", 0, null, { area: "mental" });
+  const general = criterion("general", 0);
+  const gk = criterion("gk", 2, null, { area: "technical", positions: ["goalkeeper"] });
+
+  it("sorts by area first, then the coach's order, criteria without an area last", () => {
+    expect(sortCriteria([general, mental, tech, tech2]).map((c) => c.id)).toEqual([
+      "tech2",
+      "tech",
+      "mental",
+      "general",
+    ]);
+  });
+
+  it("only reorders within the same area", () => {
+    // "mental" is first in its area: moving it up must not jump into technical.
+    expect(reorderCriteria([tech, tech2, mental], "mental", "up").map((c) => c.id)).toEqual([
+      "tech2",
+      "tech",
+      "mental",
+    ]);
+    expect(reorderCriteria([tech, tech2, mental], "tech", "up").map((c) => c.id)).toEqual([
+      "tech",
+      "tech2",
+      "mental",
+    ]);
+  });
+
+  it("applies a criterion to its positions, or to everyone when it has none", () => {
+    expect(criterionAppliesTo(gk, "goalkeeper")).toBe(true);
+    expect(criterionAppliesTo(gk, "attacker")).toBe(false);
+    expect(criterionAppliesTo(tech, "attacker")).toBe(true);
+    // Unknown position: show everything rather than hide criteria.
+    expect(criterionAppliesTo(gk, null)).toBe(true);
+  });
+
+  it("keeps only known position groups, in a fixed order", () => {
+    expect(cleanPositions(["attacker", "nope", "goalkeeper"])).toEqual(["goalkeeper", "attacker"]);
+    expect(cleanPositions(null)).toEqual([]);
+  });
+
+  it("averages every score given in each area", () => {
+    const reports = [
+      report({ id: "r1", ratings: { tech: 4, tech2: 2, mental: 5 } }),
+      report({ id: "r2", ratings: { tech: 3, general: 1, unknown: 5 } }),
+    ];
+    expect(areaAverages(reports, [tech, tech2, mental, general])).toEqual([
+      { area: "technical", average: 3, count: 3 },
+      { area: "mental", average: 5, count: 1 },
+      { area: null, average: 1, count: 1 },
+    ]);
+  });
+
+  it("lists the overall rating oldest first", () => {
+    const reports = [
+      report({ id: "new", observedOn: "2026-11-01", overallRating: 4 }),
+      report({ id: "old", observedOn: "2026-09-01", overallRating: 2 }),
+    ];
+    expect(overallTimeline(reports)).toEqual([
+      { reportId: "old", observedOn: "2026-09-01", rating: 2 },
+      { reportId: "new", observedOn: "2026-11-01", rating: 4 },
+    ]);
   });
 });

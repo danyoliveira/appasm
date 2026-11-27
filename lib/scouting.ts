@@ -16,9 +16,17 @@ export type Viewing = (typeof VIEWINGS)[number];
 export const POSITION_GROUPS = ["goalkeeper", "defender", "midfielder", "attacker"] as const;
 export type PositionGroup = (typeof POSITION_GROUPS)[number];
 
-// What a brand-new scouting section starts with; the coach renames, adds,
-// reorders or archives from there.
-export const DEFAULT_CRITERIA = ["Técnico", "Tático", "Físico", "Mental"];
+export const CRITERION_AREAS = ["technical", "tactical", "physical", "mental"] as const;
+export type CriterionArea = (typeof CRITERION_AREAS)[number];
+
+// What a brand-new scouting section starts with: one criterion per area. The
+// coach renames, adds (or loads SUGGESTED_CRITERIA), reorders or archives.
+export const DEFAULT_CRITERIA: { name: string; area: CriterionArea }[] = [
+  { name: "Técnico", area: "technical" },
+  { name: "Tático", area: "tactical" },
+  { name: "Físico", area: "physical" },
+  { name: "Mental", area: "mental" },
+];
 
 export const MAX_VIDEO_LINKS = 10;
 
@@ -48,6 +56,10 @@ export interface ClubRef {
 export interface ScoutingCriterion {
   id: string;
   name: string;
+  // null = "Geral" (no particular area).
+  area: CriterionArea | null;
+  // Position groups it's rated for; empty = every position.
+  positions: PositionGroup[];
   sortOrder: number;
   archivedAt: string | null;
 }
@@ -85,7 +97,7 @@ export const SCOUTING_PLAYER_COLUMNS =
 export const SCOUTING_REPORT_COLUMNS =
   "id, scouting_player_id, stint_id, report_type, observed_on, match_label, competition, viewing, minutes_watched, position_played, club_id, club_name, club_logo, overall_rating, recommendation, ratings, strengths, weaknesses, summary, video_links, created_at, updated_at";
 
-export const SCOUTING_CRITERIA_COLUMNS = "id, name, sort_order, archived_at";
+export const SCOUTING_CRITERIA_COLUMNS = "id, name, area, positions, sort_order, archived_at";
 
 export interface ScoutingPlayerRow {
   id: string;
@@ -130,6 +142,8 @@ export interface ScoutingReportRow {
 export interface ScoutingCriterionRow {
   id: string;
   name: string;
+  area: string | null;
+  positions: string[] | null;
   sort_order: number;
   archived_at: string | null;
 }
@@ -191,7 +205,14 @@ export function rowToScoutingReport(row: ScoutingReportRow): ScoutingReport {
 }
 
 export function rowToScoutingCriterion(row: ScoutingCriterionRow): ScoutingCriterion {
-  return { id: row.id, name: row.name, sortOrder: row.sort_order, archivedAt: row.archived_at };
+  return {
+    id: row.id,
+    name: row.name,
+    area: isCriterionArea(row.area) ? row.area : null,
+    positions: cleanPositions(row.positions),
+    sortOrder: row.sort_order,
+    archivedAt: row.archived_at,
+  };
 }
 
 function isScore(value: unknown): value is number {
@@ -316,12 +337,18 @@ export function criterionAverages(reports: ScoutingReport[], criteria: ScoutingC
   return out;
 }
 
+// Areas in their fixed order, criteria without an area last; the coach's own
+// order inside each area.
 export function sortCriteria(criteria: ScoutingCriterion[]): ScoutingCriterion[] {
-  return [...criteria].sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name));
+  const areaIndex = (c: ScoutingCriterion) => (c.area ? CRITERION_AREAS.indexOf(c.area) : CRITERION_AREAS.length);
+  return [...criteria].sort(
+    (a, b) => areaIndex(a) - areaIndex(b) || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name),
+  );
 }
 
-// Swaps a criterion with its neighbour; returns the new sort_order for every
-// active criterion (renumbered 0..n-1 so gaps/duplicates heal themselves).
+// Swaps a criterion with its neighbour in the same area; returns the new
+// sort_order for every active criterion (renumbered 0..n-1 so gaps and
+// duplicates heal themselves).
 export function reorderCriteria(
   criteria: ScoutingCriterion[],
   id: string,
@@ -330,10 +357,97 @@ export function reorderCriteria(
   const active = sortCriteria(criteria.filter((c) => !c.archivedAt));
   const index = active.findIndex((c) => c.id === id);
   const target = direction === "up" ? index - 1 : index + 1;
-  if (index !== -1 && target >= 0 && target < active.length) {
+  if (index !== -1 && target >= 0 && target < active.length && active[target].area === active[index].area) {
     [active[index], active[target]] = [active[target], active[index]];
   }
   return active.map((c, i) => ({ id: c.id, sortOrder: i }));
+}
+
+// Whether a criterion is rated for a player in this position group (no
+// positions set = every position; no known position = show everything).
+export function criterionAppliesTo(criterion: ScoutingCriterion, group: PositionGroup | null): boolean {
+  return criterion.positions.length === 0 || group == null || criterion.positions.includes(group);
+}
+
+export interface AreaAverage {
+  area: CriterionArea | null;
+  average: number;
+  count: number;
+}
+
+// Average of every score given in each area, across all reports, in the
+// fixed area order (areas with no scores left out).
+export function areaAverages(reports: ScoutingReport[], criteria: ScoutingCriterion[]): AreaAverage[] {
+  const scoresByArea = new Map<CriterionArea | null, number[]>();
+  const byId = new Map(criteria.map((c) => [c.id, c]));
+  for (const report of reports) {
+    for (const [id, score] of Object.entries(report.ratings)) {
+      const criterion = byId.get(id);
+      if (!criterion || !isScore(score)) continue;
+      const list = scoresByArea.get(criterion.area) ?? [];
+      list.push(score);
+      scoresByArea.set(criterion.area, list);
+    }
+  }
+  const order: (CriterionArea | null)[] = [...CRITERION_AREAS, null];
+  return order
+    .filter((area) => scoresByArea.has(area))
+    .map((area) => {
+      const scores = scoresByArea.get(area)!;
+      return { area, average: average(scores)!, count: scores.length };
+    });
+}
+
+// Oldest first: the overall rating over time, for the evolution chart.
+export function overallTimeline(reports: ScoutingReport[]): { reportId: string; observedOn: string; rating: number }[] {
+  return sortReportsNewestFirst(reports)
+    .reverse()
+    .map((r) => ({ reportId: r.id, observedOn: r.observedOn, rating: r.overallRating }));
+}
+
+export interface SuggestedCriterion {
+  name: string;
+  area: CriterionArea;
+  positions: PositionGroup[];
+}
+
+const OUTFIELD: PositionGroup[] = ["defender", "midfielder", "attacker"];
+
+// A starting set the coach can load in one go (only the names they don't
+// have yet are added); they're the coach's to rename or archive afterwards.
+export const SUGGESTED_CRITERIA: SuggestedCriterion[] = [
+  { name: "Receção e primeiro toque", area: "technical", positions: OUTFIELD },
+  { name: "Passe", area: "technical", positions: OUTFIELD },
+  { name: "Condução", area: "technical", positions: OUTFIELD },
+  { name: "1x1 ofensivo", area: "technical", positions: ["midfielder", "attacker"] },
+  { name: "Cruzamento", area: "technical", positions: ["defender", "attacker"] },
+  { name: "Finalização", area: "technical", positions: ["midfielder", "attacker"] },
+  { name: "Jogo aéreo", area: "technical", positions: ["defender", "attacker"] },
+  { name: "Defesas e reflexos", area: "technical", positions: ["goalkeeper"] },
+  { name: "Saídas a cruzamentos", area: "technical", positions: ["goalkeeper"] },
+  { name: "Jogo de pés", area: "technical", positions: ["goalkeeper"] },
+  { name: "Posicionamento", area: "tactical", positions: [] },
+  { name: "Leitura de jogo", area: "tactical", positions: [] },
+  { name: "Comportamento sem bola", area: "tactical", positions: OUTFIELD },
+  { name: "Reação à perda", area: "tactical", positions: OUTFIELD },
+  { name: "Movimentos de rutura", area: "tactical", positions: ["midfielder", "attacker"] },
+  { name: "Velocidade", area: "physical", positions: OUTFIELD },
+  { name: "Resistência", area: "physical", positions: OUTFIELD },
+  { name: "Força nos duelos", area: "physical", positions: OUTFIELD },
+  { name: "Agilidade", area: "physical", positions: [] },
+  { name: "Concentração", area: "mental", positions: [] },
+  { name: "Tomada de decisão", area: "mental", positions: [] },
+  { name: "Personalidade e liderança", area: "mental", positions: [] },
+  { name: "Agressividade competitiva", area: "mental", positions: OUTFIELD },
+];
+
+export function cleanPositions(raw: unknown): PositionGroup[] {
+  if (!Array.isArray(raw)) return [];
+  return POSITION_GROUPS.filter((g) => raw.includes(g));
+}
+
+export function isCriterionArea(value: unknown): value is CriterionArea {
+  return typeof value === "string" && (CRITERION_AREAS as readonly string[]).includes(value);
 }
 
 // The football season a date falls in, the way API-Football numbers it

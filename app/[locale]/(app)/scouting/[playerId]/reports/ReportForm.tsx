@@ -8,6 +8,10 @@ import Icon from "@/components/Icon";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import type { ComboboxCountry } from "@/components/CountryCombobox";
 import {
+  CRITERION_AREAS,
+  criterionAppliesTo,
+  positionGroup,
+  sortCriteria,
   MAX_VIDEO_LINKS,
   RECOMMENDATIONS,
   REPORT_TYPES,
@@ -181,6 +185,17 @@ export default function ReportForm({
     // Already a full, localized path — the plain Next router takes it as is.
     else nextRouter.push(target);
   }
+
+  // Criteria for the position the player is rated in: where they played
+  // (match report), else their usual position. Scored ones always stay.
+  const [showAllCriteria, setShowAllCriteria] = useState(false);
+  const group = positionGroup((reportType === "match" && position) || defaults.position);
+  const applicable = criteria.filter((c) => criterionAppliesTo(c, group) || ratings[c.id] != null);
+  const hiddenCount = criteria.length - applicable.length;
+  const shownCriteria = showAllCriteria ? criteria : applicable;
+  const criteriaByArea = [...CRITERION_AREAS, null]
+    .map((area) => ({ area, items: sortCriteria(shownCriteria.filter((c) => c.area === area)) }))
+    .filter((g) => g.items.length > 0);
 
   function setRating(id: string, value: number | null) {
     setRatings((prev) => {
@@ -369,19 +384,40 @@ export default function ReportForm({
         <section className={card}>
           <h2 className={cardTitle}>{t("scoutingCriteriaTitle")}</h2>
           <p className="mt-1 text-xs text-muted">{t("scoutingCriteriaOptionalHint")}</p>
-          <div className="mt-4 divide-y divide-border">
-            {criteria.map((c) => (
-              <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
-                <span className={`text-sm ${c.archivedAt ? "text-muted" : ""}`}>
-                  {c.name}
-                  {c.archivedAt && <span className="ml-1.5 text-[11px]">({t("scoutingCriterionArchived")})</span>}
-                </span>
-                <ScorePicker
-                  value={ratings[c.id] ?? null}
-                  onChange={(v) => setRating(c.id, v)}
-                  allowClear
-                  label={c.name}
-                />
+          {group && hiddenCount > 0 && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 text-xs text-muted">
+              <span>{t("scoutingCriteriaForPosition", { group: t(`scoutingGroup_${group}`) })}</span>
+              <button
+                type="button"
+                onClick={() => setShowAllCriteria((v) => !v)}
+                className="font-medium text-accent hover:underline"
+              >
+                {showAllCriteria ? t("scoutingCriteriaShowPosition") : t("scoutingCriteriaShowAll", { count: hiddenCount })}
+              </button>
+            </p>
+          )}
+          <div className="mt-2 space-y-4">
+            {criteriaByArea.map(({ area, items }) => (
+              <div key={area ?? "none"}>
+                <h3 className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-muted">
+                  {area ? t(`scoutingArea_${area}`) : t("scoutingAreaNone")}
+                </h3>
+                <div className="divide-y divide-border">
+                  {items.map((c) => (
+                    <div key={c.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                      <span className={`text-sm ${c.archivedAt ? "text-muted" : ""}`}>
+                        {c.name}
+                        {c.archivedAt && <span className="ml-1.5 text-[11px]">({t("scoutingCriterionArchived")})</span>}
+                      </span>
+                      <ScorePicker
+                        value={ratings[c.id] ?? null}
+                        onChange={(v) => setRating(c.id, v)}
+                        allowClear
+                        label={c.name}
+                      />
+                    </div>
+                  ))}
+                </div>
               </div>
             ))}
           </div>

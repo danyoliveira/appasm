@@ -7,7 +7,15 @@ import TeamCrest from "@/components/TeamCrest";
 import { createClient } from "@/lib/supabase/server";
 import { buildFlagResolver, localizedNationality } from "@/lib/api-football/flags";
 import { ageFromBirthDate } from "@/lib/manualPlayers";
-import { criterionAverages, summarizeReports, type ScoutingCriterion, type ScoutingReport } from "@/lib/scouting";
+import {
+  CRITERION_AREAS,
+  areaAverages,
+  criterionAverages,
+  overallTimeline,
+  summarizeReports,
+  type ScoutingCriterion,
+  type ScoutingReport,
+} from "@/lib/scouting";
 import { loadScoutingCriteria, loadScoutingPlayer } from "@/lib/scoutingServer";
 import BackLink from "../../BackLink";
 import { SectionHeading } from "../../OpponentScouting";
@@ -16,6 +24,7 @@ import { loadCountries } from "../countryOptions";
 import ScoutingPlayerButton from "../ScoutingPlayerButton";
 import { RatingDots, RecommendationBadge, formatDay, formatRating } from "../scoutingUi";
 import ReportActions from "./ReportActions";
+import { ScoutingEvolutionChart, ScoutingRadar, type RadarAxis } from "./ScoutingCharts";
 
 // One observed player: who they are, the averages across every report, and
 // the reports themselves, newest first.
@@ -46,6 +55,21 @@ export default async function ScoutingPlayerPage({
 
   const summary = summarizeReports(reports);
   const averages = criterionAverages(reports, criteria);
+  const areas = areaAverages(reports, criteria);
+  const timeline = overallTimeline(reports);
+  const areaLabel = (area: (typeof areas)[number]["area"]) => (area ? t(`scoutingArea_${area}`) : t("scoutingAreaNone"));
+  // The radar shows areas when 3+ have scores; otherwise each criterion.
+  const radarAxes: RadarAxis[] =
+    areas.length >= 3
+      ? areas.map((a) => ({ key: a.area ?? "none", label: areaLabel(a.area), value: a.average, count: a.count }))
+      : averages.map((a) => ({ key: a.criterion.id, label: a.criterion.name, value: a.average, count: a.count }));
+  const averagesByArea = [...CRITERION_AREAS, null]
+    .map((area) => ({
+      area,
+      summary: areas.find((a) => a.area === area),
+      items: averages.filter((a) => a.criterion.area === area),
+    }))
+    .filter((g) => g.items.length > 0);
   const age = ageFromBirthDate(player.birthDate);
   const flagUrl = buildFlagResolver(countries)(player.nationality);
   const nationality = localizedNationality(countries, player.nationality, locale);
@@ -119,25 +143,60 @@ export default async function ScoutingPlayerPage({
         </div>
       )}
 
-      {averages.length > 0 && (
+      {reports.length > 0 && (
         <section className="mt-6 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">
-          <SectionHeading icon="target" title={t("scoutingAveragesTitle")} />
-          <div className="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
-            {averages.map(({ criterion, average, count }) => (
-              <div key={criterion.id}>
-                <div className="flex items-baseline justify-between gap-2 text-sm">
-                  <span className={`truncate ${criterion.archivedAt ? "text-muted" : ""}`}>{criterion.name}</span>
-                  <span className="shrink-0 tabular-nums">
-                    <span className="font-semibold">{formatRating(average, locale)}</span>
-                    <span className="text-xs text-muted"> · {t("scoutingReportsCount", { count })}</span>
-                  </span>
-                </div>
-                <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-border">
-                  <div className="h-full rounded-full bg-accent" style={{ width: `${(average / 5) * 100}%` }} />
+          <SectionHeading icon="target" title={t("scoutingAssessmentTitle")} />
+
+          <div className="mt-4 grid gap-6 md:grid-cols-2">
+            {radarAxes.length >= 3 && (
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                  {areas.length >= 3 ? t("scoutingRadarTitle") : t("scoutingRadarCriteriaTitle")}
+                </h3>
+                <div className="mt-2">
+                  <ScoutingRadar axes={radarAxes} />
                 </div>
               </div>
-            ))}
+            )}
+            <div className={radarAxes.length >= 3 ? "" : "md:col-span-2"}>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">{t("scoutingEvolutionTitle")}</h3>
+              <div className="mt-3">
+                <ScoutingEvolutionChart points={timeline} />
+              </div>
+            </div>
           </div>
+
+          {/* The same numbers as a list — readable without the charts. */}
+          {averagesByArea.length > 0 && (
+            <div className="mt-6 grid gap-x-8 gap-y-5 border-t border-border pt-5 sm:grid-cols-2">
+              {averagesByArea.map(({ area, summary, items }) => (
+                <div key={area ?? "none"}>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h3 className="text-xs font-semibold uppercase tracking-wide text-muted">
+                      {area ? t(`scoutingArea_${area}`) : t("scoutingAreaNone")}
+                    </h3>
+                    {summary && <span className="text-sm font-semibold tabular-nums">{formatRating(summary.average, locale)}</span>}
+                  </div>
+                  <div className="mt-2 space-y-2.5">
+                    {items.map(({ criterion, average, count }) => (
+                      <div key={criterion.id}>
+                        <div className="flex items-baseline justify-between gap-2 text-sm">
+                          <span className={`truncate ${criterion.archivedAt ? "text-muted" : ""}`}>{criterion.name}</span>
+                          <span className="shrink-0 tabular-nums">
+                            <span className="font-medium">{formatRating(average, locale)}</span>
+                            <span className="text-xs text-muted"> · {t("scoutingReportsCount", { count })}</span>
+                          </span>
+                        </div>
+                        <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-border">
+                          <div className="h-full rounded-full bg-accent" style={{ width: `${(average / 5) * 100}%` }} />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 

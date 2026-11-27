@@ -4,11 +4,17 @@ import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { getPlayerProfile, getSquad } from "@/lib/api-football/cache";
 import { findCurrentApiClub } from "@/lib/scoutingServer";
+import { normalize } from "@/lib/text";
 import { ApiFootballError, type ApiFootballReason } from "@/lib/api-football/client";
 import { getCurrentStintId } from "@/lib/coachingStints";
 import {
   DEFAULT_CRITERIA,
   SCOUTING_CRITERIA_COLUMNS,
+  SUGGESTED_CRITERIA,
+  cleanPositions,
+  isCriterionArea,
+  type CriterionArea,
+  type PositionGroup,
   cleanRatings,
   cleanVideoLinks,
   detailedPositionFromApi,
@@ -337,28 +343,63 @@ export async function ensureDefaultScoutingCriteria() {
   if ((count ?? 0) > 0) return;
   const { error } = await supabase
     .from("scouting_criteria")
-    .insert(DEFAULT_CRITERIA.map((name, i) => ({ name, sort_order: i })));
+    .insert(DEFAULT_CRITERIA.map(({ name, area }, i) => ({ name, area, sort_order: i })));
   if (error) throw new Error(error.message);
 }
 
-export async function addScoutingCriterion(name: string) {
+export interface ScoutingCriterionInput {
+  name: string;
+  area: CriterionArea | null;
+  // Empty = every position.
+  positions: PositionGroup[];
+}
+
+function cleanCriterion(input: ScoutingCriterionInput) {
+  const name = input.name.trim().slice(0, 60);
+  if (!name) throw new Error("Missing name");
+  return {
+    name,
+    area: isCriterionArea(input.area) ? input.area : null,
+    positions: cleanPositions(input.positions),
+  };
+}
+
+export async function addScoutingCriterion(input: ScoutingCriterionInput) {
   const { supabase } = await requireCoach();
-  const clean = name.trim().slice(0, 60);
-  if (!clean) throw new Error("Missing name");
+  const row = cleanCriterion(input);
   const criteria = await loadCriteria(supabase);
   const next = criteria.reduce((max, c) => Math.max(max, c.sortOrder), -1) + 1;
-  const { error } = await supabase.from("scouting_criteria").insert({ name: clean, sort_order: next });
+  const { error } = await supabase.from("scouting_criteria").insert({ ...row, sort_order: next });
   if (error) throw new Error(error.message);
   revalidateScouting();
 }
 
-export async function renameScoutingCriterion(id: string, name: string) {
+export async function updateScoutingCriterion(id: string, input: ScoutingCriterionInput) {
   const { supabase } = await requireCoach();
-  const clean = name.trim().slice(0, 60);
-  if (!clean) throw new Error("Missing name");
-  const { error } = await supabase.from("scouting_criteria").update({ name: clean }).eq("id", id);
+  const { error } = await supabase.from("scouting_criteria").update(cleanCriterion(input)).eq("id", id);
   if (error) throw new Error(error.message);
   revalidateScouting();
+}
+
+// Adds the suggested set (areas + positions), skipping any name the coach
+// already has — active or archived, so nothing archived comes back.
+// Returns how many were added.
+export async function addSuggestedScoutingCriteria(): Promise<number> {
+  const { supabase } = await requireCoach();
+  const criteria = await loadCriteria(supabase);
+  const existing = new Set(criteria.map((c) => normalize(c.name.trim())));
+  let next = criteria.reduce((max, c) => Math.max(max, c.sortOrder), -1) + 1;
+  const rows = SUGGESTED_CRITERIA.filter((s) => !existing.has(normalize(s.name))).map((s) => ({
+    name: s.name,
+    area: s.area,
+    positions: s.positions,
+    sort_order: next++,
+  }));
+  if (rows.length === 0) return 0;
+  const { error } = await supabase.from("scouting_criteria").insert(rows);
+  if (error) throw new Error(error.message);
+  revalidateScouting();
+  return rows.length;
 }
 
 export async function moveScoutingCriterion(id: string, direction: "up" | "down") {

@@ -4,31 +4,100 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter } from "@/i18n/navigation";
 import Icon from "@/components/Icon";
-import type { ScoutingCriterion } from "@/lib/scouting";
+import {
+  CRITERION_AREAS,
+  POSITION_GROUPS,
+  sortCriteria,
+  type CriterionArea,
+  type PositionGroup,
+  type ScoutingCriterion,
+} from "@/lib/scouting";
 import {
   addScoutingCriterion,
+  addSuggestedScoutingCriteria,
   moveScoutingCriterion,
-  renameScoutingCriterion,
   setScoutingCriterionArchived,
+  updateScoutingCriterion,
+  type ScoutingCriterionInput,
 } from "../actions";
 import { scoutingInputClass as inputClass } from "../scoutingUi";
 
-// The coach's own list of what players are rated on: add, rename, reorder,
-// archive (kept on old reports) and restore.
+const AREA_GROUPS: (CriterionArea | null)[] = [...CRITERION_AREAS, null];
+
+// Area select + position chips — shared by "add" and "edit".
+function CriterionFields({
+  value,
+  onChange,
+}: {
+  value: ScoutingCriterionInput;
+  onChange: (next: ScoutingCriterionInput) => void;
+}) {
+  const t = useTranslations("dashboard");
+  const togglePosition = (g: PositionGroup) =>
+    onChange({
+      ...value,
+      positions: value.positions.includes(g) ? value.positions.filter((p) => p !== g) : [...value.positions, g],
+    });
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        value={value.area ?? ""}
+        onChange={(e) => onChange({ ...value, area: (e.target.value || null) as CriterionArea | null })}
+        aria-label={t("scoutingCriterionAreaLabel")}
+        className={`${inputClass} w-auto py-1.5 text-xs`}
+      >
+        {CRITERION_AREAS.map((a) => (
+          <option key={a} value={a}>
+            {t(`scoutingArea_${a}`)}
+          </option>
+        ))}
+        <option value="">{t("scoutingAreaNone")}</option>
+      </select>
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t("scoutingCriterionPositionsLabel")}>
+        {POSITION_GROUPS.map((g) => {
+          const on = value.positions.includes(g);
+          return (
+            <button
+              key={g}
+              type="button"
+              aria-pressed={on}
+              onClick={() => togglePosition(g)}
+              className={`rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 transition-colors ${
+                on ? "bg-accent/10 text-accent ring-accent/30" : "text-muted ring-border hover:text-foreground"
+              }`}
+            >
+              {t(`scoutingGroupShort_${g}`)}
+            </button>
+          );
+        })}
+        <span className="ml-1 text-[11px] text-muted">
+          {value.positions.length === 0 ? t("scoutingCriterionAllPositions") : ""}
+        </span>
+      </div>
+    </div>
+  );
+}
+
+// The coach's own list of what players are rated on, grouped by area: add,
+// edit (name, area, positions), reorder within an area, archive (kept on
+// old reports) and restore.
 export default function CriteriaManager({ criteria }: { criteria: ScoutingCriterion[] }) {
   const t = useTranslations("dashboard");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [newName, setNewName] = useState("");
+  const [draft, setDraft] = useState<ScoutingCriterionInput>({ name: "", area: "technical", positions: [] });
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingName, setEditingName] = useState("");
+  const [editing, setEditing] = useState<ScoutingCriterionInput>({ name: "", area: null, positions: [] });
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
-  const active = criteria.filter((c) => !c.archivedAt);
+  const active = sortCriteria(criteria.filter((c) => !c.archivedAt));
   const archived = criteria.filter((c) => c.archivedAt);
 
   function run(action: () => Promise<void>, after?: () => void) {
     setError(null);
+    setNotice(null);
     startTransition(async () => {
       try {
         await action();
@@ -41,132 +110,193 @@ export default function CriteriaManager({ criteria }: { criteria: ScoutingCriter
   }
 
   function add() {
-    const name = newName.trim();
-    if (!name) return;
-    run(() => addScoutingCriterion(name), () => setNewName(""));
+    if (!draft.name.trim()) return;
+    const input = draft;
+    run(() => addScoutingCriterion(input), () => setDraft({ ...input, name: "" }));
   }
 
-  function saveRename() {
-    const name = editingName.trim();
-    if (!editingId || !name) return;
-    const id = editingId;
-    run(() => renameScoutingCriterion(id, name), () => setEditingId(null));
+  function startEdit(c: ScoutingCriterion) {
+    setEditingId(c.id);
+    setEditing({ name: c.name, area: c.area, positions: c.positions });
   }
+
+  function saveEdit() {
+    if (!editingId || !editing.name.trim()) return;
+    const id = editingId;
+    const input = editing;
+    run(() => updateScoutingCriterion(id, input), () => setEditingId(null));
+  }
+
+  function loadSuggested() {
+    setError(null);
+    setNotice(null);
+    startTransition(async () => {
+      try {
+        const added = await addSuggestedScoutingCriteria();
+        setNotice(added === 0 ? t("scoutingSuggestedNoneAdded") : t("scoutingSuggestedAdded", { count: added }));
+        router.refresh();
+      } catch {
+        setError(t("scoutingCriteriaSaveError"));
+      }
+    });
+  }
+
+  const positionsLabel = (c: ScoutingCriterion) =>
+    c.positions.length === 0
+      ? t("scoutingCriterionAllPositions")
+      : c.positions.map((g) => t(`scoutingGroupShort_${g}`)).join(" · ");
 
   const iconButton =
     "flex h-8 w-8 items-center justify-center rounded-lg text-muted hover:bg-background hover:text-foreground disabled:opacity-30 disabled:hover:bg-transparent";
 
   return (
     <div className="mt-6 space-y-6">
+      {/* Add */}
       <section className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">
         <form
           onSubmit={(e) => {
             e.preventDefault();
             add();
           }}
-          className="flex gap-2"
+          className="space-y-3"
         >
-          <input
-            type="text"
-            value={newName}
-            maxLength={60}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder={t("scoutingCriterionPlaceholder")}
-            className={inputClass}
-          />
-          <button
-            type="submit"
-            disabled={isPending || !newName.trim()}
-            className="flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground shadow-sm disabled:opacity-50"
-          >
-            <Icon name="plus" className="h-3.5 w-3.5" />
-            {t("scoutingCriterionAdd")}
-          </button>
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={draft.name}
+              maxLength={60}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+              placeholder={t("scoutingCriterionPlaceholder")}
+              className={inputClass}
+            />
+            <button
+              type="submit"
+              disabled={isPending || !draft.name.trim()}
+              className="flex shrink-0 items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground shadow-sm disabled:opacity-50"
+            >
+              <Icon name="plus" className="h-3.5 w-3.5" />
+              {t("scoutingCriterionAdd")}
+            </button>
+          </div>
+          <CriterionFields value={draft} onChange={setDraft} />
         </form>
 
-        {active.length === 0 ? (
-          <p className="mt-4 text-center text-sm text-muted">{t("scoutingCriteriaEmpty")}</p>
-        ) : (
-          <ul className="mt-4 divide-y divide-border">
-            {active.map((c, i) => (
-              <li key={c.id} className="flex items-center gap-2 py-2">
-                {editingId === c.id ? (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      saveRename();
-                    }}
-                    className="flex flex-1 gap-2"
-                  >
-                    <input
-                      type="text"
-                      autoFocus
-                      value={editingName}
-                      maxLength={60}
-                      onChange={(e) => setEditingName(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") setEditingId(null);
-                      }}
-                      className={inputClass}
-                    />
-                    <button type="submit" disabled={isPending} aria-label={t("saveNoteButton")} className={iconButton}>
-                      <Icon name="check" />
-                    </button>
-                    <button type="button" onClick={() => setEditingId(null)} aria-label={t("cancelButton")} className={iconButton}>
-                      <Icon name="x" />
-                    </button>
-                  </form>
-                ) : (
-                  <>
-                    <span className="flex-1 truncate text-sm">{c.name}</span>
-                    <button
-                      type="button"
-                      disabled={isPending || i === 0}
-                      onClick={() => run(() => moveScoutingCriterion(c.id, "up"))}
-                      aria-label={t("scoutingCriterionMoveUp")}
-                      className={iconButton}
-                    >
-                      <Icon name="chevron" className="h-4 w-4 -rotate-90" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isPending || i === active.length - 1}
-                      onClick={() => run(() => moveScoutingCriterion(c.id, "down"))}
-                      aria-label={t("scoutingCriterionMoveDown")}
-                      className={iconButton}
-                    >
-                      <Icon name="chevron" className="h-4 w-4 rotate-90" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => {
-                        setEditingId(c.id);
-                        setEditingName(c.name);
-                      }}
-                      aria-label={t("editButton")}
-                      className={iconButton}
-                    >
-                      <Icon name="pencil" className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isPending}
-                      onClick={() => run(() => setScoutingCriterionArchived(c.id, true))}
-                      aria-label={t("scoutingCriterionArchive")}
-                      title={t("scoutingCriterionArchive")}
-                      className={iconButton}
-                    >
-                      <Icon name="trash" className="h-3.5 w-3.5" />
-                    </button>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
+          <p className="text-xs text-muted">{t("scoutingSuggestedHint")}</p>
+          <button
+            type="button"
+            disabled={isPending}
+            onClick={loadSuggested}
+            className="rounded-full border border-border px-3.5 py-1.5 text-xs font-medium text-muted transition-colors hover:border-accent hover:text-foreground disabled:opacity-50"
+          >
+            {t("scoutingSuggestedButton")}
+          </button>
+        </div>
+        {notice && <p className="mt-3 rounded-lg bg-accent/10 px-3 py-2 text-sm text-accent">{notice}</p>}
         {error && <p className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">{error}</p>}
       </section>
+
+      {/* Active, by area */}
+      {active.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-border bg-surface p-6 text-center text-sm text-muted">
+          {t("scoutingCriteriaEmpty")}
+        </p>
+      ) : (
+        AREA_GROUPS.map((area) => {
+          const items = active.filter((c) => c.area === area);
+          if (items.length === 0) return null;
+          return (
+            <section key={area ?? "none"}>
+              <h2 className="text-sm font-semibold">{area ? t(`scoutingArea_${area}`) : t("scoutingAreaNone")}</h2>
+              <ul className="mt-2 divide-y divide-border rounded-2xl border border-border bg-surface px-4 shadow-sm">
+                {items.map((c, i) => (
+                  <li key={c.id} className="py-2.5">
+                    {editingId === c.id ? (
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          saveEdit();
+                        }}
+                        className="space-y-2"
+                      >
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            autoFocus
+                            value={editing.name}
+                            maxLength={60}
+                            onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") setEditingId(null);
+                            }}
+                            className={inputClass}
+                          />
+                          <button type="submit" disabled={isPending} aria-label={t("saveNoteButton")} className={iconButton}>
+                            <Icon name="check" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingId(null)}
+                            aria-label={t("cancelButton")}
+                            className={iconButton}
+                          >
+                            <Icon name="x" />
+                          </button>
+                        </div>
+                        <CriterionFields value={editing} onChange={setEditing} />
+                      </form>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate text-sm">{c.name}</div>
+                          <div className="truncate text-[11px] text-muted">{positionsLabel(c)}</div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={isPending || i === 0}
+                          onClick={() => run(() => moveScoutingCriterion(c.id, "up"))}
+                          aria-label={t("scoutingCriterionMoveUp")}
+                          className={iconButton}
+                        >
+                          <Icon name="chevron" className="h-4 w-4 -rotate-90" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isPending || i === items.length - 1}
+                          onClick={() => run(() => moveScoutingCriterion(c.id, "down"))}
+                          aria-label={t("scoutingCriterionMoveDown")}
+                          className={iconButton}
+                        >
+                          <Icon name="chevron" className="h-4 w-4 rotate-90" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => startEdit(c)}
+                          aria-label={t("editButton")}
+                          className={iconButton}
+                        >
+                          <Icon name="pencil" className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isPending}
+                          onClick={() => run(() => setScoutingCriterionArchived(c.id, true))}
+                          aria-label={t("scoutingCriterionArchive")}
+                          title={t("scoutingCriterionArchive")}
+                          className={iconButton}
+                        >
+                          <Icon name="trash" className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })
+      )}
 
       {archived.length > 0 && (
         <section>
@@ -175,7 +305,10 @@ export default function CriteriaManager({ criteria }: { criteria: ScoutingCriter
           <ul className="mt-3 divide-y divide-border rounded-2xl border border-border bg-surface px-5">
             {archived.map((c) => (
               <li key={c.id} className="flex items-center gap-2 py-2">
-                <span className="flex-1 truncate text-sm text-muted">{c.name}</span>
+                <span className="flex-1 truncate text-sm text-muted">
+                  {c.name}
+                  {c.area && <span className="ml-1.5 text-[11px]">· {t(`scoutingArea_${c.area}`)}</span>}
+                </span>
                 <button
                   type="button"
                   disabled={isPending}
