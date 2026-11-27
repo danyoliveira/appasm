@@ -1213,14 +1213,15 @@
     "scoutingColumnRatingHint": "Average overall rating across all reports",
     "scoutingColumnRecommendationHint": "What the most recent report advises",
     "scoutingColumnStatusHint": "Where your decision on the player stands (only you can see this)",
-    "scoutingBoardSubtitle": "Where each player stands. Only you can see this.",
     "scoutingBoardHowTo": "Drag a card to another column, or use the card's buttons: ‹ goes back a step, the middle button moves forward, ⋯ picks any status (incl. Discarded).",
     "scoutingBoardMoveToStatus": "Move to {status}",
     "scoutingBoardDropHere": "Drop here",
     "scoutingBoardClosed": "Closed — Signed and Discarded ({count})",
     "scoutingStatusNone": "No status",
-    "scoutingBoardWithoutStatus": "{count, plural, one {# player with no status yet (no reports) isn't on the board.} other {# players with no status yet (no reports) aren't on the board.}}",
     "sidebarCollapse": "Collapse menu",
-    "sidebarExpand": "Expand menu"
+    "sidebarExpand": "Expand menu",
+    "scoutingBoardSubtitle": "The players you're working on, from Following onwards. Only you can see this.",
+    "scoutingBoardAdd": "Add to the board…",
+    "scoutingBoardLeave": "Back to Watched (leaves the board)"
   }
 }

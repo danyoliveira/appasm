@@ -10,8 +10,9 @@ import { setScoutingPlayerShortlisted, setScoutingPlayerStatus } from "../action
 import type { ScoutingListRow } from "../ScoutingList";
 import { RatingDots, RecommendationBadge, STATUS_CLASSES, formatRating, scoutingInputClass } from "../scoutingUi";
 
-// The pipeline, left to right. "Closed" outcomes sit apart, folded away.
-const OPEN: PlayerStatus[] = ["observed", "following", "priority", "negotiating"];
+// Only players the coach is actually working on are on the board: from
+// "following" on. "Closed" outcomes sit apart, folded away.
+const OPEN: PlayerStatus[] = ["following", "priority", "negotiating"];
 const CLOSED: PlayerStatus[] = ["signed", "discarded"];
 // The next/previous step along the way (discarded is reached from the menu).
 const PIPELINE: PlayerStatus[] = ["observed", "following", "priority", "negotiating", "signed"];
@@ -84,7 +85,13 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
 
   const byStatus = (status: PlayerStatus) => visible.filter((r) => statusOf(r) === status);
   const closedCount = CLOSED.reduce((n, s) => n + byStatus(s).length, 0);
-  const withoutStatus = visible.filter((r) => statusOf(r) == null).length;
+  // Not on the board yet (no status, or only observed): can be brought in.
+  const addable = rows
+    .filter((r) => {
+      const s = statusOf(r);
+      return s == null || s === "observed";
+    })
+    .sort((a, b) => a.name.localeCompare(b.name, locale));
 
   // Render functions, not components: a component defined in here would be
   // a new type on every render and remount the cards mid-drag.
@@ -174,8 +181,8 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
             <button
               type="button"
               onClick={() => move(r, prev)}
-              title={t("scoutingBoardMoveToStatus", { status: t(`scoutingStatus_${prev}`) })}
-              aria-label={t("scoutingBoardMoveToStatus", { status: t(`scoutingStatus_${prev}`) })}
+              title={prev === "observed" ? t("scoutingBoardLeave") : t("scoutingBoardMoveToStatus", { status: t(`scoutingStatus_${prev}`) })}
+              aria-label={prev === "observed" ? t("scoutingBoardLeave") : t("scoutingBoardMoveToStatus", { status: t(`scoutingStatus_${prev}`) })}
               className={stepButton}
             >
               <Icon name="chevronLeft" className="h-3.5 w-3.5" />
@@ -300,10 +307,28 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
           />
         </div>
       </div>
-      <p className="mt-2 px-1 text-xs text-muted">{t("scoutingBoardHowTo")}</p>
-      {withoutStatus > 0 && (
-        <p className="mt-1 px-1 text-xs text-muted">{t("scoutingBoardWithoutStatus", { count: withoutStatus })}</p>
-      )}
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1">
+        <p className="text-xs text-muted">{t("scoutingBoardHowTo")}</p>
+        {addable.length > 0 && (
+          <select
+            value=""
+            onChange={(e) => {
+              const row = rows.find((r) => r.id === e.target.value);
+              if (row) move(row, "following");
+            }}
+            aria-label={t("scoutingBoardAdd")}
+            className={`${scoutingInputClass} w-auto bg-surface py-1.5 text-xs`}
+          >
+            <option value="">{t("scoutingBoardAdd")}</option>
+            {addable.map((r) => (
+              <option key={r.id} value={r.id}>
+                {r.name}
+                {r.clubName ? ` · ${r.clubName}` : ""}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
 
       {error && (
         <p role="alert" className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
@@ -313,7 +338,7 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
 
       {/* Open pipeline: 4 columns on wide screens, swipeable below. */}
       <div className="-mx-6 mt-3 overflow-x-auto px-6 pb-2 lg:mx-0 lg:overflow-visible lg:px-0">
-        <div className="flex gap-3 lg:grid lg:grid-cols-4">
+        <div className="flex gap-3 lg:grid lg:grid-cols-3">
           {OPEN.map((status) => renderColumn(status))}
         </div>
       </div>

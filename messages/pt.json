@@ -1213,14 +1213,15 @@
     "scoutingColumnRatingHint": "Média da avaliação geral de todos os relatórios",
     "scoutingColumnRecommendationHint": "O que o relatório mais recente aconselha",
     "scoutingColumnStatusHint": "Em que fase está a tua decisão sobre o jogador (só tu vês)",
-    "scoutingBoardSubtitle": "Em que fase está cada jogador. Só tu vês isto.",
     "scoutingBoardHowTo": "Arrasta um cartão para outra coluna, ou usa os botões no cartão: ‹ volta uma fase, o botão do meio avança, ⋯ escolhe qualquer estado (incl. Descartado).",
     "scoutingBoardMoveToStatus": "Passar para {status}",
     "scoutingBoardDropHere": "Larga aqui",
     "scoutingBoardClosed": "Fechados — Contratado e Descartado ({count})",
     "scoutingStatusNone": "Sem estado",
-    "scoutingBoardWithoutStatus": "{count, plural, one {# jogador ainda sem estado (sem relatórios) não aparece no quadro.} other {# jogadores ainda sem estado (sem relatórios) não aparecem no quadro.}}",
     "sidebarCollapse": "Encolher menu",
-    "sidebarExpand": "Esticar menu"
+    "sidebarExpand": "Esticar menu",
+    "scoutingBoardSubtitle": "Os jogadores em que estás a trabalhar, de Em seguimento em diante. Só tu vês isto.",
+    "scoutingBoardAdd": "Adicionar ao quadro…",
+    "scoutingBoardLeave": "Voltar a Observado (sai do quadro)"
   }
 }
