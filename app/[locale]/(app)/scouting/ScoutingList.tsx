@@ -5,7 +5,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
 import Icon from "@/components/Icon";
 import ConfirmDialog from "@/components/ConfirmDialog";
-import { deleteScoutingPlayer } from "./actions";
 import { normalize } from "@/lib/text";
 import {
   MAX_COMPARE,
@@ -18,6 +17,7 @@ import {
   type Recommendation,
 } from "@/lib/scouting";
 import type { DetailedPosition } from "../club/playerProfile";
+import { deleteScoutingPlayer, setScoutingPlayerShortlisted } from "./actions";
 import { RatingDots, RecommendationBadge, StatusBadge, formatDay, formatRating, scoutingInputClass } from "./scoutingUi";
 
 export interface ScoutingListRow {
@@ -42,25 +42,33 @@ export interface ScoutingListRow {
 
 type SortKey = "recent" | "rating" | "name";
 
-// Every observed player — search by name/club, filter by position group,
-// current recommendation and (coach) status, sort. "Comparar" mode picks up
-// to three players to compare side by side.
+// Every observed player as a table: who, average rating, the latest report's
+// recommendation and (coach only) the status of the coach's decision, each
+// under its own heading. One filter bar; a star adds to the shortlist;
+// "Comparar" picks up to three players to compare side by side.
 export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[]; isCoach: boolean }) {
   const t = useTranslations("dashboard");
   const locale = useLocale();
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<PositionGroup | "all">("all");
   const [recommendation, setRecommendation] = useState<Recommendation | "all">("all");
-  const [sort, setSort] = useState<SortKey>("recent");
   const [status, setStatus] = useState<PlayerStatus | "all">("all");
-  // Compare mode: the players ticked so far (in the order they were picked).
+  const [sort, setSort] = useState<SortKey>("recent");
+
   const [comparing, setComparing] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
+  // Shortlist stars toggled here (shown at once, rolled back on failure).
+  const [starred, setStarred] = useState<Record<string, boolean>>({});
+  const [starError, setStarError] = useState(false);
   const [deleting, setDeleting] = useState<ScoutingListRow | null>(null);
   // Name of the player whose deletion just failed.
   const [deleteError, setDeleteError] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
-  const router = useRouter();
+
+  const isStarred = (r: ScoutingListRow) => starred[r.id] ?? r.tracking?.shortlisted ?? false;
+  const filtersActive = query.trim() !== "" || group !== "all" || recommendation !== "all" || status !== "all";
 
   const visible = useMemo(() => {
     const q = normalize(query.trim());
@@ -79,10 +87,32 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
     });
   }, [rows, query, group, recommendation, status, sort, locale]);
 
+  function clearFilters() {
+    setQuery("");
+    setGroup("all");
+    setRecommendation("all");
+    setStatus("all");
+  }
+
   function toggleSelected(id: string) {
     setSelected((prev) =>
       prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= MAX_COMPARE ? prev : [...prev, id],
     );
+  }
+
+  function toggleStar(r: ScoutingListRow) {
+    const next = !isStarred(r);
+    setStarred((s) => ({ ...s, [r.id]: next }));
+    setStarError(false);
+    startTransition(async () => {
+      try {
+        await setScoutingPlayerShortlisted(r.id, next);
+        router.refresh();
+      } catch {
+        setStarred((s) => ({ ...s, [r.id]: !next }));
+        setStarError(true);
+      }
+    });
   }
 
   if (rows.length === 0) {
@@ -97,91 +127,119 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
     );
   }
 
-  const pill = (active: boolean) =>
-    `shrink-0 rounded-full px-3 py-1.5 text-xs transition-colors ${
-      active ? "bg-accent/10 font-medium text-accent" : "text-muted ring-1 ring-border hover:bg-surface hover:text-foreground"
-    }`;
+  const select = `${scoutingInputClass} bg-surface`;
+  // Desktop columns: [tick] player · rating · recommendation · [status] · [actions]
+  const columns = [
+    comparing ? "2rem" : null,
+    "minmax(0,1fr)",
+    "8.5rem",
+    "9rem",
+    isCoach ? "8.5rem" : null,
+    isCoach ? "4.75rem" : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div className="mt-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
-            <Icon name="search" />
+      {/* One filter bar */}
+      <div className="rounded-2xl border border-border bg-surface p-3 shadow-sm">
+        <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
+          <div className="relative flex-1">
+            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
+              <Icon name="search" />
+            </span>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder={t("scoutingSearchPlaceholder")}
+              className={`${select} pl-9`}
+            />
+          </div>
+          <div className={`grid gap-2 ${isCoach ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} lg:flex lg:flex-none`}>
+            <select
+              value={group}
+              onChange={(e) => setGroup(e.target.value as PositionGroup | "all")}
+              aria-label={t("manualPlayerPositionLabel")}
+              className={`${select} lg:w-40`}
+            >
+              <option value="all">{t("scoutingFilterAllPositions")}</option>
+              {POSITION_GROUPS.map((g) => (
+                <option key={g} value={g}>
+                  {t(`scoutingGroup_${g}`)}
+                </option>
+              ))}
+            </select>
+            <select
+              value={recommendation}
+              onChange={(e) => setRecommendation(e.target.value as Recommendation | "all")}
+              aria-label={t("scoutingLatestRecommendation")}
+              className={`${select} lg:w-44`}
+            >
+              <option value="all">{t("scoutingFilterAllRecommendations")}</option>
+              {RECOMMENDATIONS.map((r) => (
+                <option key={r} value={r}>
+                  {t(`scoutingRecommendation_${r}`)}
+                </option>
+              ))}
+            </select>
+            {isCoach && (
+              <select
+                value={status}
+                onChange={(e) => setStatus(e.target.value as PlayerStatus | "all")}
+                aria-label={t("scoutingStatusLabel")}
+                className={`${select} lg:w-40`}
+              >
+                <option value="all">{t("scoutingFilterAllStatuses")}</option>
+                {PLAYER_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {t(`scoutingStatus_${s}`)}
+                  </option>
+                ))}
+              </select>
+            )}
+            <select
+              value={sort}
+              onChange={(e) => setSort(e.target.value as SortKey)}
+              aria-label={t("scoutingSortLabel")}
+              className={`${select} lg:w-44`}
+            >
+              <option value="recent">{t("scoutingSortRecent")}</option>
+              <option value="rating">{t("scoutingSortRating")}</option>
+              <option value="name">{t("scoutingSortName")}</option>
+            </select>
+          </div>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1">
+          <span className="text-xs text-muted">
+            {t("scoutingResultsCount", { count: visible.length, total: rows.length })}
+            {filtersActive && (
+              <button type="button" onClick={clearFilters} className="ml-3 font-medium text-accent hover:underline">
+                {t("scoutingClearFilters")}
+              </button>
+            )}
           </span>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("scoutingSearchPlaceholder")}
-            className={`${scoutingInputClass} bg-surface pl-9`}
-          />
+          <button
+            type="button"
+            onClick={() => {
+              setComparing((v) => !v);
+              setSelected([]);
+            }}
+            aria-pressed={comparing}
+            className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ring-1 transition-colors ${
+              comparing ? "bg-accent/10 text-accent ring-accent/30" : "text-muted ring-border hover:text-foreground"
+            }`}
+          >
+            <Icon name="compare" className="h-3.5 w-3.5" />
+            {comparing ? t("scoutingCompareCancel") : t("scoutingCompareButton")}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => {
-            setComparing((v) => !v);
-            setSelected([]);
-          }}
-          aria-pressed={comparing}
-          className={`flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium ring-1 transition-colors ${
-            comparing ? "bg-accent/10 text-accent ring-accent/30" : "bg-surface text-muted ring-border hover:text-foreground"
-          }`}
-        >
-          <Icon name="compare" className="h-4 w-4" />
-          {comparing ? t("scoutingCompareCancel") : t("scoutingCompareButton")}
-        </button>
-        <select
-          value={sort}
-          onChange={(e) => setSort(e.target.value as SortKey)}
-          aria-label={t("scoutingSortLabel")}
-          className={`${scoutingInputClass} bg-surface sm:w-48`}
-        >
-          <option value="recent">{t("scoutingSortRecent")}</option>
-          <option value="rating">{t("scoutingSortRating")}</option>
-          <option value="name">{t("scoutingSortName")}</option>
-        </select>
       </div>
-
-      <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
-        <button type="button" onClick={() => setGroup("all")} className={pill(group === "all")}>
-          {t("scoutingFilterAllPositions")}
-        </button>
-        {POSITION_GROUPS.map((g) => (
-          <button key={g} type="button" onClick={() => setGroup(g)} className={pill(group === g)}>
-            {t(`scoutingGroup_${g}`)}
-          </button>
-        ))}
-      </div>
-      <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
-        <button type="button" onClick={() => setRecommendation("all")} className={pill(recommendation === "all")}>
-          {t("scoutingFilterAllRecommendations")}
-        </button>
-        {RECOMMENDATIONS.map((r) => (
-          <button key={r} type="button" onClick={() => setRecommendation(r)} className={pill(recommendation === r)}>
-            {t(`scoutingRecommendation_${r}`)}
-          </button>
-        ))}
-      </div>
-
-      {isCoach && (
-        <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
-          <button type="button" onClick={() => setStatus("all")} className={pill(status === "all")}>
-            {t("scoutingFilterAllStatuses")}
-          </button>
-          {PLAYER_STATUSES.map((s) => (
-            <button key={s} type="button" onClick={() => setStatus(s)} className={pill(status === s)}>
-              {t(`scoutingStatus_${s}`)}
-            </button>
-          ))}
-        </div>
-      )}
 
       {comparing && (
-        <div className="sticky top-14 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent/30 bg-surface px-4 py-2.5 shadow-sm md:top-2">
-          <span className="flex-1 text-sm">
-            {t("scoutingCompareHint", { count: selected.length, max: MAX_COMPARE })}
-          </span>
+        <div className="sticky top-14 z-10 mt-3 flex flex-wrap items-center gap-3 rounded-xl border border-accent/30 bg-surface px-4 py-2.5 shadow-sm md:top-2">
+          <span className="flex-1 text-sm">{t("scoutingCompareHint", { count: selected.length, max: MAX_COMPARE })}</span>
           <Link
             href={`/scouting/compare?ids=${selected.join(",")}`}
             aria-disabled={selected.length < 2}
@@ -194,15 +252,20 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
         </div>
       )}
 
-      {deleteError && (
+      {(deleteError || starError) && (
         <div
           role="alert"
-          className="mt-4 flex items-center gap-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400"
+          className="mt-3 flex items-center gap-2 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400"
         >
-          <span className="flex-1">{t("scoutingPlayerDeleteError", { name: deleteError })}</span>
+          <span className="flex-1">
+            {deleteError ? t("scoutingPlayerDeleteError", { name: deleteError }) : t("scoutingTrackingError")}
+          </span>
           <button
             type="button"
-            onClick={() => setDeleteError(null)}
+            onClick={() => {
+              setDeleteError(null);
+              setStarError(false);
+            }}
             aria-label={t("cancelButton")}
             className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md hover:bg-red-500/10"
           >
@@ -212,103 +275,157 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
       )}
 
       {visible.length === 0 ? (
-        <p className="mt-6 rounded-2xl border border-dashed border-border bg-surface p-6 text-center text-sm text-muted">
+        <p className="mt-4 rounded-2xl border border-dashed border-border bg-surface p-6 text-center text-sm text-muted">
           {t("scoutingNoMatches")}
         </p>
       ) : (
-        <ul className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
-          {visible.map((r) => (
-            <li key={r.id} className="flex items-center transition-colors hover:bg-background/60">
-              {comparing && (
-                <label className="flex shrink-0 cursor-pointer items-center self-stretch pl-4">
+        <div className="mt-4 overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
+          {/* Column headings (desktop) — what each column means, spelled out. */}
+          <div
+            className="hidden items-center gap-3 border-b border-border bg-background/60 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted md:grid md:[grid-template-columns:var(--cols)]"
+            style={{ ["--cols" as string]: columns }}
+          >
+            {comparing && <span />}
+            <span>{t("scoutingColumnPlayer")}</span>
+            <span title={t("scoutingColumnRatingHint")}>{t("scoutingStatAverage")}</span>
+            <span title={t("scoutingColumnRecommendationHint")}>{t("scoutingLatestRecommendation")}</span>
+            {isCoach && <span title={t("scoutingColumnStatusHint")}>{t("scoutingStatusLabel")}</span>}
+            {isCoach && <span />}
+          </div>
+          {isCoach && (
+            <p className="hidden border-b border-border px-4 py-1.5 text-[11px] text-muted md:block">
+              {t("scoutingColumnsExplained")}
+            </p>
+          )}
+
+          <ul className="divide-y divide-border">
+            {visible.map((r) => (
+              <li
+                key={r.id}
+                className={`relative flex flex-col gap-2 px-4 py-3 transition-colors hover:bg-background/60 md:grid md:items-center md:gap-x-3 md:[grid-template-columns:var(--cols)] ${
+                  isCoach ? "pr-24 md:pr-4" : ""
+                }`}
+                style={{ ["--cols" as string]: columns }}
+              >
+                {comparing && (
                   <input
                     type="checkbox"
                     checked={selected.includes(r.id)}
                     disabled={!selected.includes(r.id) && selected.length >= MAX_COMPARE}
                     onChange={() => toggleSelected(r.id)}
                     aria-label={r.name}
-                    className="h-4 w-4 accent-[var(--accent)]"
+                    className="relative z-[1] h-4 w-4 accent-[var(--accent)]"
                   />
-                </label>
-              )}
-              <Link
-                href={`/scouting/${r.id}`}
-                className={`flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 sm:gap-4 ${isCoach ? "pr-1" : "pr-4"}`}
-              >
-                {r.photoUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={r.photoUrl} alt="" className="h-11 w-11 shrink-0 rounded-full object-cover ring-1 ring-border" />
-                ) : (
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-border text-muted">
-                    <Icon name="user" className="h-5 w-5" />
-                  </span>
                 )}
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-semibold">{r.name}</span>
-                    {r.tracking?.shortlisted && (
-                      <Icon name="star" filled className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-                    )}
-                    {r.flagUrl && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={r.flagUrl}
-                        alt={r.nationalityLabel ?? ""}
-                        title={r.nationalityLabel ?? undefined}
-                        className="h-3 w-4 shrink-0 rounded-sm object-cover ring-1 ring-border"
-                      />
-                    )}
+
+                {/* Player — the whole row opens their page (stretched link). */}
+                <div className="flex min-w-0 items-center gap-3">
+                  {r.photoUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={r.photoUrl} alt="" className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-border" />
+                  ) : (
+                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-border text-muted">
+                      <Icon name="user" className="h-5 w-5" />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/scouting/${r.id}`}
+                        className="truncate text-sm font-semibold after:absolute after:inset-0 hover:underline"
+                      >
+                        {r.name}
+                      </Link>
+                      {r.flagUrl && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={r.flagUrl}
+                          alt={r.nationalityLabel ?? ""}
+                          title={r.nationalityLabel ?? undefined}
+                          className="h-3 w-4 shrink-0 rounded-sm object-cover ring-1 ring-border"
+                        />
+                      )}
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted">
+                      {r.clubLogo && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={r.clubLogo} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />
+                      )}
+                      <span className="truncate">
+                        {[
+                          r.clubName,
+                          r.position ? t(`detailedPositionShort_${r.position}`) : null,
+                          r.age != null ? t("scoutingAgeShort", { age: r.age }) : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </span>
+                    </div>
                   </div>
-                  <div className="mt-0.5 flex items-center gap-1.5 truncate text-xs text-muted">
-                    {r.clubLogo && (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={r.clubLogo} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />
-                    )}
-                    <span className="truncate">
-                      {[
-                        r.clubName,
-                        r.position ? t(`detailedPositionShort_${r.position}`) : null,
-                        r.age != null ? t("scoutingAgeShort", { age: r.age }) : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
+                </div>
+
+                {/* On phones the three values sit on one labelled line. */}
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 md:contents">
+                  <div className="flex flex-col">
+                    <span className="text-[10px] uppercase tracking-wide text-muted md:hidden">{t("scoutingStatAverage")}</span>
+                    <span className="flex items-center gap-2">
+                      <RatingDots value={r.averageOverall} />
+                      <span className="text-xs font-medium tabular-nums">{formatRating(r.averageOverall, locale)}</span>
+                    </span>
+                    <span className="mt-0.5 text-[11px] text-muted">
+                      {r.reportCount === 0
+                        ? t("scoutingNoReportsShort")
+                        : `${t("scoutingReportsCount", { count: r.reportCount })} · ${formatDay(r.lastObservedOn!, locale)}`}
                     </span>
                   </div>
-                </div>
-                <div className="hidden shrink-0 flex-col items-end gap-1 text-right sm:flex">
-                  <div className="flex items-center gap-2">
-                    <RatingDots value={r.averageOverall} />
-                    <span className="w-7 text-xs font-medium tabular-nums">{formatRating(r.averageOverall, locale)}</span>
+                  <div className="flex flex-col items-start">
+                    <span className="text-[10px] uppercase tracking-wide text-muted md:hidden">
+                      {t("scoutingLatestRecommendation")}
+                    </span>
+                    {r.latestRecommendation ? (
+                      <RecommendationBadge value={r.latestRecommendation} size="xs" />
+                    ) : (
+                      <span className="text-xs text-muted">–</span>
+                    )}
                   </div>
-                  <span className="text-[11px] text-muted">
-                    {r.reportCount === 0
-                      ? t("scoutingNoReportsShort")
-                      : `${t("scoutingReportsCount", { count: r.reportCount })} · ${formatDay(r.lastObservedOn!, locale)}`}
-                  </span>
-                </div>
-                <div className="flex w-24 shrink-0 flex-col items-end gap-1">
-                  {r.latestRecommendation ? (
-                    <RecommendationBadge value={r.latestRecommendation} size="xs" />
-                  ) : (
-                    <span className="text-xs text-muted">–</span>
+                  {isCoach && (
+                    <div className="flex flex-col items-start">
+                      <span className="text-[10px] uppercase tracking-wide text-muted md:hidden">{t("scoutingStatusLabel")}</span>
+                      {r.tracking ? <StatusBadge value={r.tracking.status} size="xs" /> : <span className="text-xs text-muted">–</span>}
+                    </div>
                   )}
-                  {r.tracking && r.tracking.status !== "observed" && <StatusBadge value={r.tracking.status} size="xs" />}
                 </div>
-              </Link>
-              {isCoach && (
-                <button
-                  type="button"
-                  onClick={() => setDeleting(r)}
-                  aria-label={`${t("deleteButton")} ${r.name}`}
-                  title={t("deleteButton")}
-                  className="mr-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-red-500/10 hover:text-red-600"
-                >
-                  <Icon name="trash" className="h-4 w-4" />
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+
+                {isCoach && (
+                  <div className="absolute right-2 top-2 z-[1] flex items-center md:static md:justify-end">
+                    <button
+                      type="button"
+                      onClick={() => toggleStar(r)}
+                      disabled={isPending}
+                      aria-pressed={isStarred(r)}
+                      aria-label={`${isStarred(r) ? t("scoutingRemoveFromShortlist") : t("scoutingAddToShortlist")}: ${r.name}`}
+                      title={isStarred(r) ? t("scoutingRemoveFromShortlist") : t("scoutingAddToShortlist")}
+                      className={`flex h-9 w-9 items-center justify-center rounded-lg transition-colors hover:bg-background ${
+                        isStarred(r) ? "text-amber-500" : "text-muted hover:text-foreground"
+                      }`}
+                    >
+                      <Icon name="star" filled={isStarred(r)} className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDeleting(r)}
+                      aria-label={`${t("deleteButton")} ${r.name}`}
+                      title={t("deleteButton")}
+                      className="flex h-9 w-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-red-500/10 hover:text-red-600"
+                    >
+                      <Icon name="trash" className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       <ConfirmDialog

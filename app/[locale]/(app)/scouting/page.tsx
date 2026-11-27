@@ -38,6 +38,7 @@ export default async function ScoutingPage({ params }: { params: Promise<{ local
     isCoach ? loadScoutingTracking(supabase).catch(() => new Map()) : Promise.resolve(null),
   ]);
   const rows = buildScoutingRows(players, reports, countries, locale, tracking);
+  const shortlistCount = rows.filter((r) => r.tracking?.shortlisted).length;
 
   const outline =
     "flex items-center gap-1.5 rounded-full border border-border px-4 py-2 text-sm font-medium text-muted transition-colors hover:border-accent hover:text-foreground";
@@ -54,6 +55,14 @@ export default async function ScoutingPage({ params }: { params: Promise<{ local
         </div>
         {isCoach && (
           <div className="flex flex-wrap gap-2">
+            <Link
+              href="/scouting/shortlist"
+              className="flex items-center gap-1.5 rounded-full border border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm font-medium text-amber-700 transition-colors hover:bg-amber-500/15 dark:text-amber-400"
+            >
+              <Icon name="star" filled className="h-3.5 w-3.5" />
+              {t("scoutingShortlistTitle")}
+              <span className="rounded-full bg-amber-500/15 px-1.5 text-xs tabular-nums">{shortlistCount}</span>
+            </Link>
             <Link href="/scouting/board" className={outline}>
               <Icon name="columns" className="h-3.5 w-3.5" />
               {t("scoutingBoardButton")}

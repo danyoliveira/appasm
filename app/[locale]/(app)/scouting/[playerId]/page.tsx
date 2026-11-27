@@ -100,7 +100,7 @@ export default async function ScoutingPlayerPage({
           { label: t("scoutingStatReports"), value: summary.reportCount },
           { label: t("scoutingStatAverage"), value: formatRating(summary.averageOverall, locale) },
           {
-            label: t("scoutingStatRecommendation"),
+            label: t("scoutingLatestRecommendation"),
             value: summary.latestRecommendation ? (
               <RecommendationBadge value={summary.latestRecommendation} size="xs" />
             ) : (

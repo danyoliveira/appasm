@@ -211,7 +211,7 @@ export default async function ScoutingComparePage({
               )),
             )}
             {factRow(
-              t("scoutingStatRecommendation"),
+              t("scoutingLatestRecommendation"),
               summaries.map((s, i) =>
                 s.latestRecommendation ? <RecommendationBadge key={i} value={s.latestRecommendation} size="xs" /> : "–",
               ),

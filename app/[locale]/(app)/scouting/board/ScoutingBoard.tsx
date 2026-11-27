@@ -10,30 +10,32 @@ import { setScoutingPlayerShortlisted, setScoutingPlayerStatus } from "../action
 import type { ScoutingListRow } from "../ScoutingList";
 import { RatingDots, RecommendationBadge, STATUS_CLASSES, formatRating, scoutingInputClass } from "../scoutingUi";
 
-// The coach's decision board: one column per status. Cards move by dragging
-// (desktop) or with the "move to" menu on each card (touch, keyboard).
+// The pipeline, left to right. "Closed" outcomes sit apart, folded away.
+const OPEN: PlayerStatus[] = ["observed", "following", "priority", "negotiating"];
+const CLOSED: PlayerStatus[] = ["signed", "discarded"];
+// The next/previous step along the way (discarded is reached from the menu).
+const PIPELINE: PlayerStatus[] = ["observed", "following", "priority", "negotiating", "signed"];
+
+// The coach's decision board. Move a player by dragging the card, with the
+// ← → buttons (one step along the pipeline) or the menu (any status).
 export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
   const t = useTranslations("dashboard");
   const locale = useLocale();
   const router = useRouter();
   const [, startTransition] = useTransition();
-  // Local copy, so a move shows at once (and rolls back if saving fails).
-  const [statusById, setStatusById] = useState<Record<string, PlayerStatus>>(() =>
-    Object.fromEntries(rows.map((r) => [r.id, r.tracking?.status ?? "observed"])),
-  );
-  const [shortlistedById, setShortlistedById] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(rows.map((r) => [r.id, r.tracking?.shortlisted ?? false])),
-  );
+  // Moves made here show at once (and roll back if saving fails).
+  const [statusById, setStatusById] = useState<Record<string, PlayerStatus>>({});
+  const [starredById, setStarredById] = useState<Record<string, boolean>>({});
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<PositionGroup | "all">("all");
   const [maxAge, setMaxAge] = useState("");
+  const [showClosed, setShowClosed] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overColumn, setOverColumn] = useState<PlayerStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  // Local value first (moves made here), else what the server says.
   const statusOf = (r: ScoutingListRow): PlayerStatus => statusById[r.id] ?? r.tracking?.status ?? "observed";
-  const isShortlisted = (r: ScoutingListRow): boolean => shortlistedById[r.id] ?? r.tracking?.shortlisted ?? false;
+  const isStarred = (r: ScoutingListRow): boolean => starredById[r.id] ?? r.tracking?.shortlisted ?? false;
 
   const visible = useMemo(() => {
     const q = normalize(query.trim());
@@ -46,47 +48,215 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
     );
   }, [rows, query, group, maxAge]);
 
-  function move(id: string, next: PlayerStatus) {
-    const row = rows.find((r) => r.id === id);
-    const previous = row ? statusOf(row) : "observed";
+  function move(r: ScoutingListRow, next: PlayerStatus) {
+    const previous = statusOf(r);
     if (previous === next) return;
-    setStatusById((s) => ({ ...s, [id]: next }));
+    setStatusById((s) => ({ ...s, [r.id]: next }));
+    if (CLOSED.includes(next)) setShowClosed(true);
     setError(null);
     startTransition(async () => {
       try {
-        await setScoutingPlayerStatus(id, next);
+        await setScoutingPlayerStatus(r.id, next);
         router.refresh();
       } catch {
-        setStatusById((s) => ({ ...s, [id]: previous }));
+        setStatusById((s) => ({ ...s, [r.id]: previous }));
         setError(t("scoutingTrackingError"));
       }
     });
   }
 
-  function toggleShortlist(id: string) {
-    const row = rows.find((r) => r.id === id);
-    const next = !(row ? isShortlisted(row) : false);
-    setShortlistedById((s) => ({ ...s, [id]: next }));
+  function toggleStar(r: ScoutingListRow) {
+    const next = !isStarred(r);
+    setStarredById((s) => ({ ...s, [r.id]: next }));
     setError(null);
     startTransition(async () => {
       try {
-        await setScoutingPlayerShortlisted(id, next);
+        await setScoutingPlayerShortlisted(r.id, next);
         router.refresh();
       } catch {
-        setShortlistedById((s) => ({ ...s, [id]: !next }));
+        setStarredById((s) => ({ ...s, [r.id]: !next }));
         setError(t("scoutingTrackingError"));
       }
     });
   }
 
-  const pill = (active: boolean) =>
-    `shrink-0 rounded-full px-3 py-1.5 text-xs transition-colors ${
-      active ? "bg-accent/10 font-medium text-accent" : "text-muted ring-1 ring-border hover:bg-surface hover:text-foreground"
-    }`;
+  const byStatus = (status: PlayerStatus) => visible.filter((r) => statusOf(r) === status);
+  const closedCount = CLOSED.reduce((n, s) => n + byStatus(s).length, 0);
+
+  // Render functions, not components: a component defined in here would be
+  // a new type on every render and remount the cards mid-drag.
+  function renderCard(r: ScoutingListRow) {
+    const status = statusOf(r);
+    const step = PIPELINE.indexOf(status);
+    const prev = step > 0 ? PIPELINE[step - 1] : status === "discarded" ? "observed" : null;
+    const next = step >= 0 && step < PIPELINE.length - 1 ? PIPELINE[step + 1] : null;
+    const stepButton =
+      "relative z-[1] flex h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-muted ring-1 ring-border transition-colors hover:bg-background hover:text-foreground";
+
+    return (
+      <article
+        key={r.id}
+        draggable
+        onDragStart={(e) => {
+          setDragId(r.id);
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        onDragEnd={() => {
+          setDragId(null);
+          setOverColumn(null);
+        }}
+        className={`relative rounded-xl border border-border bg-surface p-2.5 shadow-sm transition-shadow hover:shadow-md ${
+          dragId === r.id ? "opacity-40" : ""
+        }`}
+      >
+        <div className="flex items-start gap-2">
+          {r.photoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={r.photoUrl}
+              alt=""
+              draggable={false}
+              className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-border"
+            />
+          ) : (
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-border text-muted">
+              <Icon name="user" className="h-4 w-4" />
+            </span>
+          )}
+          <div className="min-w-0 flex-1">
+            {/* Stretched link: the whole card opens the player. */}
+            {/* Not draggable itself, or the browser would drag the URL instead of the card. */}
+            <Link
+              href={`/scouting/${r.id}`}
+              draggable={false}
+              className="block truncate text-sm font-semibold after:absolute after:inset-0"
+            >
+              {r.name}
+            </Link>
+            <div className="truncate text-[11px] text-muted">
+              {[
+                r.position ? t(`detailedPositionShort_${r.position}`) : null,
+                r.age != null ? t("scoutingAgeShort", { age: r.age }) : null,
+                r.clubName,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => toggleStar(r)}
+            aria-pressed={isStarred(r)}
+            aria-label={`${isStarred(r) ? t("scoutingRemoveFromShortlist") : t("scoutingAddToShortlist")}: ${r.name}`}
+            title={isStarred(r) ? t("scoutingRemoveFromShortlist") : t("scoutingAddToShortlist")}
+            className={`relative z-[1] flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors hover:bg-background ${
+              isStarred(r) ? "text-amber-500" : "text-muted hover:text-foreground"
+            }`}
+          >
+            <Icon name="star" filled={isStarred(r)} className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5">
+            <RatingDots value={r.averageOverall} size="h-2 w-2" />
+            <span className="text-[11px] font-medium tabular-nums">{formatRating(r.averageOverall, locale)}</span>
+          </span>
+          {r.latestRecommendation && <RecommendationBadge value={r.latestRecommendation} size="xs" />}
+        </div>
+
+        <div className="mt-2 flex items-center gap-1.5 border-t border-border pt-2">
+          {prev && (
+            <button
+              type="button"
+              onClick={() => move(r, prev)}
+              title={t("scoutingBoardMoveToStatus", { status: t(`scoutingStatus_${prev}`) })}
+              aria-label={t("scoutingBoardMoveToStatus", { status: t(`scoutingStatus_${prev}`) })}
+              className={stepButton}
+            >
+              <Icon name="chevronLeft" className="h-3.5 w-3.5" />
+            </button>
+          )}
+          {next && (
+            <button
+              type="button"
+              onClick={() => move(r, next)}
+              title={t("scoutingBoardMoveToStatus", { status: t(`scoutingStatus_${next}`) })}
+              className={`${stepButton} min-w-0 flex-1 justify-center`}
+            >
+              <span className="truncate">{t(`scoutingStatus_${next}`)}</span>
+              <Icon name="chevron" className="h-3.5 w-3.5 shrink-0" />
+            </button>
+          )}
+          {/* Any status, incl. "discarded": a native menu behind an icon. */}
+          <label
+            className={`${stepButton} ml-auto w-7 justify-center px-0`}
+            title={t("scoutingBoardMoveTo", { name: r.name })}
+          >
+            <span aria-hidden className="text-sm leading-none">⋯</span>
+            <select
+              value={status}
+              onChange={(e) => move(r, e.target.value as PlayerStatus)}
+              aria-label={t("scoutingBoardMoveTo", { name: r.name })}
+              className="absolute inset-0 cursor-pointer opacity-0"
+            >
+              {PLAYER_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {t(`scoutingStatus_${s}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </article>
+    );
+  }
+
+  function renderColumn(status: PlayerStatus, compact = false) {
+    const cards = byStatus(status);
+    return (
+      <section
+        key={status}
+        onDragOver={(e) => {
+          if (!dragId) return;
+          e.preventDefault();
+          setOverColumn(status);
+        }}
+        onDragLeave={() => setOverColumn((c) => (c === status ? null : c))}
+        onDrop={(e) => {
+          e.preventDefault();
+          const row = rows.find((r) => r.id === dragId);
+          if (row) move(row, status);
+          setDragId(null);
+          setOverColumn(null);
+        }}
+        className={`flex w-64 shrink-0 flex-col rounded-2xl border-2 p-2 transition-colors lg:w-auto ${
+          overColumn === status ? "border-dashed border-accent bg-accent/5" : "border-transparent bg-background/70"
+        }`}
+      >
+        <header className="flex items-center justify-between gap-2 px-1 pb-2 pt-0.5">
+          <span className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${STATUS_CLASSES[status]}`}>
+            {t(`scoutingStatus_${status}`)}
+          </span>
+          <span className="text-xs font-medium tabular-nums text-muted">{cards.length}</span>
+        </header>
+        <div className={`flex flex-col gap-2 ${compact ? "" : "min-h-32"}`}>
+          {cards.length === 0 ? (
+            <p className="rounded-xl border border-dashed border-border px-3 py-5 text-center text-[11px] text-muted">
+              {dragId ? t("scoutingBoardDropHere") : t("scoutingBoardEmptyColumn")}
+            </p>
+          ) : (
+            cards.map((r) => renderCard(r))
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <div className="mt-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      {/* Filters: one row. */}
+      <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-3 shadow-sm sm:flex-row sm:items-center">
         <div className="relative flex-1">
           <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
             <Icon name="search" />
@@ -99,8 +269,20 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
             className={`${scoutingInputClass} bg-surface pl-9`}
           />
         </div>
-        <label className="flex shrink-0 items-center gap-2 text-xs text-muted">
-          {t("scoutingBoardMaxAge")}
+        <div className="grid grid-cols-2 gap-2 sm:flex">
+          <select
+            value={group}
+            onChange={(e) => setGroup(e.target.value as PositionGroup | "all")}
+            aria-label={t("manualPlayerPositionLabel")}
+            className={`${scoutingInputClass} bg-surface sm:w-40`}
+          >
+            <option value="all">{t("scoutingFilterAllPositions")}</option>
+            {POSITION_GROUPS.map((g) => (
+              <option key={g} value={g}>
+                {t(`scoutingGroup_${g}`)}
+              </option>
+            ))}
+          </select>
           <input
             type="number"
             inputMode="numeric"
@@ -108,20 +290,13 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
             max={45}
             value={maxAge}
             onChange={(e) => setMaxAge(e.target.value)}
-            className={`${scoutingInputClass} w-20 bg-surface`}
+            placeholder={t("scoutingBoardMaxAge")}
+            aria-label={t("scoutingBoardMaxAge")}
+            className={`${scoutingInputClass} bg-surface sm:w-28`}
           />
-        </label>
+        </div>
       </div>
-      <div className="mt-3 flex gap-1.5 overflow-x-auto pb-1">
-        <button type="button" onClick={() => setGroup("all")} className={pill(group === "all")}>
-          {t("scoutingFilterAllPositions")}
-        </button>
-        {POSITION_GROUPS.map((g) => (
-          <button key={g} type="button" onClick={() => setGroup(g)} className={pill(group === g)}>
-            {t(`scoutingGroup_${g}`)}
-          </button>
-        ))}
-      </div>
+      <p className="mt-2 px-1 text-xs text-muted">{t("scoutingBoardHowTo")}</p>
 
       {error && (
         <p role="alert" className="mt-3 rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
@@ -129,125 +304,35 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
         </p>
       )}
 
-      <div className="-mx-6 mt-4 overflow-x-auto px-6 pb-2 md:mx-0 md:px-0">
-        <div className="flex gap-3">
-          {PLAYER_STATUSES.map((status) => {
-            const cards = visible.filter((r) => statusOf(r) === status);
-            return (
-              <section
-                key={status}
-                onDragOver={(e) => {
-                  if (!dragId) return;
-                  e.preventDefault();
-                  setOverColumn(status);
-                }}
-                onDragLeave={() => setOverColumn((c) => (c === status ? null : c))}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  if (dragId) move(dragId, status);
-                  setDragId(null);
-                  setOverColumn(null);
-                }}
-                className={`flex w-60 shrink-0 flex-col rounded-2xl border bg-background/60 p-2 transition-colors ${
-                  overColumn === status ? "border-accent bg-accent/5" : "border-border"
-                }`}
-              >
-                <header className="flex items-center justify-between gap-2 px-1.5 pb-2 pt-1">
-                  <span className={`rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${STATUS_CLASSES[status]}`}>
-                    {t(`scoutingStatus_${status}`)}
-                  </span>
-                  <span className="text-xs tabular-nums text-muted">{cards.length}</span>
-                </header>
-                <div className="flex min-h-24 flex-col gap-2">
-                  {cards.length === 0 && (
-                    <p className="rounded-xl border border-dashed border-border px-3 py-4 text-center text-[11px] text-muted">
-                      {t("scoutingBoardEmptyColumn")}
-                    </p>
-                  )}
-                  {cards.map((r) => (
-                    <article
-                      key={r.id}
-                      draggable
-                      onDragStart={(e) => {
-                        setDragId(r.id);
-                        e.dataTransfer.effectAllowed = "move";
-                      }}
-                      onDragEnd={() => {
-                        setDragId(null);
-                        setOverColumn(null);
-                      }}
-                      className={`cursor-grab rounded-xl border border-border bg-surface p-2.5 shadow-sm active:cursor-grabbing ${
-                        dragId === r.id ? "opacity-50" : ""
-                      }`}
-                    >
-                      <div className="flex items-start gap-2">
-                        {r.photoUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={r.photoUrl} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover ring-1 ring-border" />
-                        ) : (
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-border text-muted">
-                            <Icon name="user" className="h-4 w-4" />
-                          </span>
-                        )}
-                        <div className="min-w-0 flex-1">
-                          <Link href={`/scouting/${r.id}`} className="block truncate text-sm font-semibold hover:underline">
-                            {r.name}
-                          </Link>
-                          <div className="flex items-center gap-1 truncate text-[11px] text-muted">
-                            {r.clubLogo && (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img src={r.clubLogo} alt="" className="h-3 w-3 shrink-0 object-contain" />
-                            )}
-                            <span className="truncate">
-                              {[
-                                r.position ? t(`detailedPositionShort_${r.position}`) : null,
-                                r.age != null ? t("scoutingAgeShort", { age: r.age }) : null,
-                                r.clubName,
-                              ]
-                                .filter(Boolean)
-                                .join(" · ")}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => toggleShortlist(r.id)}
-                          aria-pressed={isShortlisted(r)}
-                          aria-label={isShortlisted(r) ? t("scoutingShortlisted") : t("scoutingAddToShortlist")}
-                          title={isShortlisted(r) ? t("scoutingShortlisted") : t("scoutingAddToShortlist")}
-                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors ${
-                            isShortlisted(r) ? "text-amber-500" : "text-muted hover:text-foreground"
-                          }`}
-                        >
-                          <Icon name="star" filled={isShortlisted(r)} className="h-4 w-4" />
-                        </button>
-                      </div>
-                      <div className="mt-2 flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5">
-                          <RatingDots value={r.averageOverall} size="h-2 w-2" />
-                          <span className="text-[11px] font-medium tabular-nums">{formatRating(r.averageOverall, locale)}</span>
-                        </span>
-                        {r.latestRecommendation && <RecommendationBadge value={r.latestRecommendation} size="xs" />}
-                      </div>
-                      <select
-                        value={statusOf(r)}
-                        onChange={(e) => move(r.id, e.target.value as PlayerStatus)}
-                        aria-label={t("scoutingBoardMoveTo", { name: r.name })}
-                        className="mt-2 w-full rounded-md border border-border bg-background px-2 py-1 text-[11px] text-muted"
-                      >
-                        {PLAYER_STATUSES.map((s) => (
-                          <option key={s} value={s}>
-                            {t(`scoutingStatus_${s}`)}
-                          </option>
-                        ))}
-                      </select>
-                    </article>
-                  ))}
-                </div>
-              </section>
-            );
-          })}
+      {/* Open pipeline: 4 columns on wide screens, swipeable below. */}
+      <div className="-mx-6 mt-3 overflow-x-auto px-6 pb-2 lg:mx-0 lg:overflow-visible lg:px-0">
+        <div className="flex gap-3 lg:grid lg:grid-cols-4">
+          {OPEN.map((status) => renderColumn(status))}
         </div>
+      </div>
+
+      {/* Closed outcomes, folded away. Dropping onto the header opens them. */}
+      <div className="mt-4">
+        <button
+          type="button"
+          onClick={() => setShowClosed((v) => !v)}
+          aria-expanded={showClosed}
+          onDragOver={(e) => {
+            if (dragId) {
+              e.preventDefault();
+              setShowClosed(true);
+            }
+          }}
+          className="flex items-center gap-2 text-sm font-medium text-muted hover:text-foreground"
+        >
+          <Icon name="chevron" className={`h-4 w-4 transition-transform ${showClosed ? "rotate-90" : ""}`} />
+          {t("scoutingBoardClosed", { count: closedCount })}
+        </button>
+        {showClosed && (
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {CLOSED.map((status) => renderColumn(status, true))}
+          </div>
+        )}
       </div>
     </div>
   );
