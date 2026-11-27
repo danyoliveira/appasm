@@ -9,6 +9,7 @@ import { DETAILED_POSITIONS } from "../../club/playerProfile";
 import { moveScoutingShortlistPlayer, setScoutingPlayerShortlisted } from "../actions";
 import type { ScoutingListRow } from "../ScoutingList";
 import { RatingDots, RecommendationBadge, StatusBadge, formatRating } from "../scoutingUi";
+import ShortlistPdfButton from "../pdf/ShortlistPdfButton";
 
 // The shortlist, per position (back to front), each ranked in the coach's
 // order. A shortcut compares the top ones of a position.
@@ -59,6 +60,14 @@ export default function ScoutingShortlist({ rows }: { rows: ScoutingListRow[] })
 
   return (
     <div className="mt-6 space-y-6">
+      <div className="flex justify-end">
+        <ShortlistPdfButton
+          groups={groups.map((g) => ({
+            title: g.position ? t(`detailedPosition_${g.position}`) : t("scoutingShortlistNoPosition"),
+            players: g.players,
+          }))}
+        />
+      </div>
       {error && (
         <p role="alert" className="rounded-lg bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-400">
           {error}

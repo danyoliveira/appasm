@@ -20,6 +20,7 @@ import {
 } from "@/lib/scouting";
 import { loadScoutingCriteria, loadScoutingPlayer, loadScoutingTracking } from "@/lib/scoutingServer";
 import TrackingControls from "../TrackingControls";
+import PlayerPdfButton from "../pdf/PlayerPdfButton";
 import BackLink from "../../BackLink";
 import { SectionHeading } from "../../OpponentScouting";
 import PlayerHero from "../../club/player/[playerId]/PlayerHero";
@@ -138,23 +139,36 @@ export default async function ScoutingPlayerPage({
         </div>
       </PlayerHero>
 
-      {isCoach && (
-        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-          {tracking && (
-            <div className="mr-auto">
-              <TrackingControls tracking={tracking} />
-            </div>
-          )}
-          <ScoutingPlayerButton player={player} countries={options} />
-          <Link
-            href={`/scouting/${player.id}/reports/new`}
-            className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground shadow-sm transition-opacity hover:opacity-90"
-          >
-            <Icon name="plus" className="h-3.5 w-3.5" />
-            {t("scoutingNewReport")}
-          </Link>
-        </div>
-      )}
+      <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+        {tracking && (
+          <div className="mr-auto">
+            <TrackingControls tracking={tracking} />
+          </div>
+        )}
+        <PlayerPdfButton
+          input={{
+            player,
+            reports,
+            criteria,
+            age,
+            nationality,
+            // The status goes in the PDF only for the coach.
+            ...(tracking ? { status: tracking.status } : {}),
+          }}
+        />
+        {isCoach && (
+          <>
+            <ScoutingPlayerButton player={player} countries={options} />
+            <Link
+              href={`/scouting/${player.id}/reports/new`}
+              className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-medium text-accent-foreground shadow-sm transition-opacity hover:opacity-90"
+            >
+              <Icon name="plus" className="h-3.5 w-3.5" />
+              {t("scoutingNewReport")}
+            </Link>
+          </>
+        )}
+      </div>
 
       {reports.length > 0 && (
         <section className="mt-6 rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">

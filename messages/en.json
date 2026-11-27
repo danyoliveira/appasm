@@ -1232,6 +1232,14 @@
     "scoutingAgeMaxPlaceholder": "To",
     "scoutingAgeMinLabel": "Minimum age",
     "scoutingAgeMaxLabel": "Maximum age",
-    "scoutingRemoveFilter": "Remove filter"
+    "scoutingRemoveFilter": "Remove filter",
+    "scoutingPdfPlayerTitle": "Scouting report",
+    "scoutingPdfLatestReport": "Latest report",
+    "scoutingPdfPreviousReports": "Earlier reports",
+    "scoutingPdfColType": "Type",
+    "scoutingPdfColOverall": "Overall",
+    "scoutingPdfShortlistSubtitle": "By position, in order of preference.",
+    "scoutingPdfGenerating": "Generating PDF…",
+    "scoutingPdfError": "Couldn't generate the PDF"
   }
 }

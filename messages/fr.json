@@ -1232,6 +1232,14 @@
     "scoutingAgeMaxPlaceholder": "À",
     "scoutingAgeMinLabel": "Âge minimum",
     "scoutingAgeMaxLabel": "Âge maximum",
-    "scoutingRemoveFilter": "Retirer le filtre"
+    "scoutingRemoveFilter": "Retirer le filtre",
+    "scoutingPdfPlayerTitle": "Rapport de scouting",
+    "scoutingPdfLatestReport": "Dernier rapport",
+    "scoutingPdfPreviousReports": "Rapports précédents",
+    "scoutingPdfColType": "Type",
+    "scoutingPdfColOverall": "Globale",
+    "scoutingPdfShortlistSubtitle": "Par poste, par ordre de préférence.",
+    "scoutingPdfGenerating": "Génération du PDF…",
+    "scoutingPdfError": "Impossible de générer le PDF"
   }
 }
