@@ -13,6 +13,9 @@ import {
   SUGGESTED_CRITERIA,
   cleanPositions,
   isCriterionArea,
+  isPlayerStatus,
+  reorderShortlist,
+  type PlayerStatus,
   type CriterionArea,
   type PositionGroup,
   cleanRatings,
@@ -323,6 +326,71 @@ export async function deleteScoutingReport(id: string) {
   const { supabase } = await requireCoach();
   const { error } = await supabase.from("scouting_reports").delete().eq("id", id);
   if (error) throw new Error(error.message);
+  revalidateScouting();
+}
+
+// --- Decision tracking (coach only) -------------------------------------------
+
+export async function setScoutingPlayerStatus(playerId: string, status: PlayerStatus) {
+  const { supabase } = await requireCoach();
+  if (!isPlayerStatus(status)) throw new Error("Invalid status");
+  const now = new Date().toISOString();
+  const { error } = await supabase
+    .from("scouting_player_tracking")
+    .upsert(
+      { scouting_player_id: playerId, status, status_changed_at: now, updated_at: now },
+      { onConflict: "scouting_player_id" },
+    );
+  if (error) throw new Error(error.message);
+  revalidateScouting();
+}
+
+// Adding puts the player at the end of the shortlist.
+export async function setScoutingPlayerShortlisted(playerId: string, shortlisted: boolean) {
+  const { supabase } = await requireCoach();
+  let order = 0;
+  if (shortlisted) {
+    const { data } = await supabase
+      .from("scouting_player_tracking")
+      .select("shortlist_order")
+      .eq("shortlisted", true)
+      .order("shortlist_order", { ascending: false })
+      .limit(1);
+    order = ((data?.[0]?.shortlist_order as number | undefined) ?? -1) + 1;
+  }
+  const { error } = await supabase
+    .from("scouting_player_tracking")
+    .upsert(
+      { scouting_player_id: playerId, shortlisted, shortlist_order: order, updated_at: new Date().toISOString() },
+      { onConflict: "scouting_player_id" },
+    );
+  if (error) throw new Error(error.message);
+  revalidateScouting();
+}
+
+// Moves a shortlisted player up/down among those of the same position.
+export async function moveScoutingShortlistPlayer(playerId: string, direction: "up" | "down") {
+  const { supabase } = await requireCoach();
+  const { data: rows, error: readError } = await supabase
+    .from("scouting_player_tracking")
+    .select("scouting_player_id, shortlist_order, scouting_players(position)")
+    .eq("shortlisted", true);
+  if (readError) throw new Error(readError.message);
+  const entries = ((rows ?? []) as unknown as {
+    scouting_player_id: string;
+    shortlist_order: number;
+    scouting_players: { position: string | null } | null;
+  }[]).map((r) => ({
+    playerId: r.scouting_player_id,
+    order: r.shortlist_order,
+    position: r.scouting_players?.position ?? null,
+  }));
+  const current = new Map(entries.map((e) => [e.playerId, e.order]));
+  for (const { playerId: id, order } of reorderShortlist(entries, playerId, direction)) {
+    if (current.get(id) === order) continue;
+    const { error } = await supabase.from("scouting_player_tracking").update({ shortlist_order: order }).eq("scouting_player_id", id);
+    if (error) throw new Error(error.message);
+  }
   revalidateScouting();
 }
 

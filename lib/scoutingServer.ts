@@ -2,6 +2,10 @@ import "server-only";
 import type { createClient } from "@/lib/supabase/server";
 import { getPlayerSeasonStatsById, getPlayerTransfers } from "@/lib/api-football/cache";
 import {
+  SCOUTING_TRACKING_COLUMNS,
+  rowToTracking,
+  type PlayerTracking,
+  type PlayerTrackingRow,
   pickCurrentClub,
   seasonForDate,
   type ClubRef,
@@ -63,6 +67,14 @@ export async function loadScoutingCriteria(supabase: SupabaseServerClient): Prom
   const { data, error } = await supabase.from("scouting_criteria").select(SCOUTING_CRITERIA_COLUMNS);
   if (error) throw new Error(error.message);
   return sortCriteria(((data ?? []) as ScoutingCriterionRow[]).map(rowToScoutingCriterion));
+}
+
+// Status and shortlist per player — coach only (RLS returns nothing to
+// anyone else, so this is always empty for them).
+export async function loadScoutingTracking(supabase: SupabaseServerClient): Promise<Map<string, PlayerTracking>> {
+  const { data, error } = await supabase.from("scouting_player_tracking").select(SCOUTING_TRACKING_COLUMNS);
+  if (error) throw new Error(error.message);
+  return new Map(((data ?? []) as PlayerTrackingRow[]).map((row) => [row.scouting_player_id, rowToTracking(row)]));
 }
 
 // Every scouted player and every report — the list page summarizes them.

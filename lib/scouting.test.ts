@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   areaAverages,
+  compareAssessments,
+  parseCompareIds,
+  reorderShortlist,
+  rowToTracking,
   cleanPositions,
   cleanRatings,
   cleanVideoLinks,
@@ -320,5 +324,61 @@ describe("criterionLabel", () => {
   it("gives every built-in criterion its own key", () => {
     const keys = [...DEFAULT_CRITERIA, ...SUGGESTED_CRITERIA].map((c) => c.key);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("tracking", () => {
+  it("falls back to 'observed' for an unknown status", () => {
+    expect(
+      rowToTracking({
+        scouting_player_id: "p",
+        status: "weird",
+        status_changed_at: null,
+        shortlisted: true,
+        shortlist_order: 2,
+      }),
+    ).toEqual({ playerId: "p", status: "observed", statusChangedAt: null, shortlisted: true, shortlistOrder: 2 });
+  });
+
+  it("reorders the shortlist within a position only", () => {
+    const entries = [
+      { playerId: "lb1", order: 0, position: "left_back" },
+      { playerId: "lb2", order: 1, position: "left_back" },
+      { playerId: "st1", order: 0, position: "striker" },
+    ];
+    const result = reorderShortlist(entries, "lb2", "up");
+    expect(result.find((e) => e.playerId === "lb2")?.order).toBe(0);
+    expect(result.find((e) => e.playerId === "lb1")?.order).toBe(1);
+    expect(result.find((e) => e.playerId === "st1")?.order).toBe(0);
+    // First in its position: moving up changes nothing.
+    expect(reorderShortlist(entries, "st1", "up").find((e) => e.playerId === "st1")?.order).toBe(0);
+  });
+});
+
+describe("comparison", () => {
+  const id = (n: number) => `00000000-0000-0000-0000-00000000000${n}`;
+
+  it("keeps up to three distinct, valid ids", () => {
+    expect(parseCompareIds(`${id(1)},${id(2)},nope,${id(1)},${id(3)},${id(4)}`)).toEqual([id(1), id(2), id(3)]);
+    expect(parseCompareIds(undefined)).toEqual([]);
+  });
+
+  it("lines up averages and marks the best (ties included)", () => {
+    const tech = criterion("tech", 0, null, { area: "technical" });
+    const pace = criterion("pace", 1, null, { area: "physical" });
+    const unused = criterion("unused", 2, null, { area: "mental" });
+    const result = compareAssessments(
+      [
+        { reports: [report({ ratings: { tech: 4, pace: 3 } })] },
+        { reports: [report({ ratings: { tech: 4 } })] },
+        { reports: [report({ ratings: { pace: 5 } })] },
+      ],
+      [tech, pace, unused],
+    );
+    expect(result.criteria.map((r) => [r.key.id, r.values, r.best])).toEqual([
+      ["tech", [4, 4, null], [0, 1]],
+      ["pace", [3, null, 5], [2]],
+    ]);
+    expect(result.areas.map((r) => r.key)).toEqual(["technical", "physical"]);
   });
 });

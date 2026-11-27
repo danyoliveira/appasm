@@ -7,9 +7,18 @@ import Icon from "@/components/Icon";
 import ConfirmDialog from "@/components/ConfirmDialog";
 import { deleteScoutingPlayer } from "./actions";
 import { normalize } from "@/lib/text";
-import { POSITION_GROUPS, RECOMMENDATIONS, type PositionGroup, type Recommendation } from "@/lib/scouting";
+import {
+  MAX_COMPARE,
+  PLAYER_STATUSES,
+  POSITION_GROUPS,
+  RECOMMENDATIONS,
+  type PlayerStatus,
+  type PlayerTracking,
+  type PositionGroup,
+  type Recommendation,
+} from "@/lib/scouting";
 import type { DetailedPosition } from "../club/playerProfile";
-import { RatingDots, RecommendationBadge, formatDay, formatRating, scoutingInputClass } from "./scoutingUi";
+import { RatingDots, RecommendationBadge, StatusBadge, formatDay, formatRating, scoutingInputClass } from "./scoutingUi";
 
 export interface ScoutingListRow {
   id: string;
@@ -27,12 +36,15 @@ export interface ScoutingListRow {
   latestRecommendation: Recommendation | null;
   lastObservedOn: string | null;
   createdAt: string;
+  // Coach only: status and shortlist. Null for everyone else.
+  tracking: PlayerTracking | null;
 }
 
 type SortKey = "recent" | "rating" | "name";
 
-// Every observed player — search by name/club, filter by position group and
-// current recommendation, sort.
+// Every observed player — search by name/club, filter by position group,
+// current recommendation and (coach) status, sort. "Comparar" mode picks up
+// to three players to compare side by side.
 export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[]; isCoach: boolean }) {
   const t = useTranslations("dashboard");
   const locale = useLocale();
@@ -40,6 +52,10 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
   const [group, setGroup] = useState<PositionGroup | "all">("all");
   const [recommendation, setRecommendation] = useState<Recommendation | "all">("all");
   const [sort, setSort] = useState<SortKey>("recent");
+  const [status, setStatus] = useState<PlayerStatus | "all">("all");
+  // Compare mode: the players ticked so far (in the order they were picked).
+  const [comparing, setComparing] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
   const [deleting, setDeleting] = useState<ScoutingListRow | null>(null);
   // Name of the player whose deletion just failed.
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -52,6 +68,7 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
       (r) =>
         (group === "all" || r.group === group) &&
         (recommendation === "all" || r.latestRecommendation === recommendation) &&
+        (status === "all" || r.tracking?.status === status) &&
         (!q || normalize(r.name).includes(q) || (r.clubName != null && normalize(r.clubName).includes(q))),
     );
     return filtered.sort((a, b) => {
@@ -60,7 +77,13 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
       // Most recently watched first; players without reports by when added.
       return (b.lastObservedOn ?? b.createdAt).localeCompare(a.lastObservedOn ?? a.createdAt);
     });
-  }, [rows, query, group, recommendation, sort, locale]);
+  }, [rows, query, group, recommendation, status, sort, locale]);
+
+  function toggleSelected(id: string) {
+    setSelected((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : prev.length >= MAX_COMPARE ? prev : [...prev, id],
+    );
+  }
 
   if (rows.length === 0) {
     return (
@@ -94,6 +117,20 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
             className={`${scoutingInputClass} bg-surface pl-9`}
           />
         </div>
+        <button
+          type="button"
+          onClick={() => {
+            setComparing((v) => !v);
+            setSelected([]);
+          }}
+          aria-pressed={comparing}
+          className={`flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium ring-1 transition-colors ${
+            comparing ? "bg-accent/10 text-accent ring-accent/30" : "bg-surface text-muted ring-border hover:text-foreground"
+          }`}
+        >
+          <Icon name="compare" className="h-4 w-4" />
+          {comparing ? t("scoutingCompareCancel") : t("scoutingCompareButton")}
+        </button>
         <select
           value={sort}
           onChange={(e) => setSort(e.target.value as SortKey)}
@@ -127,6 +164,36 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
         ))}
       </div>
 
+      {isCoach && (
+        <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
+          <button type="button" onClick={() => setStatus("all")} className={pill(status === "all")}>
+            {t("scoutingFilterAllStatuses")}
+          </button>
+          {PLAYER_STATUSES.map((s) => (
+            <button key={s} type="button" onClick={() => setStatus(s)} className={pill(status === s)}>
+              {t(`scoutingStatus_${s}`)}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {comparing && (
+        <div className="sticky top-14 z-10 mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-accent/30 bg-surface px-4 py-2.5 shadow-sm md:top-2">
+          <span className="flex-1 text-sm">
+            {t("scoutingCompareHint", { count: selected.length, max: MAX_COMPARE })}
+          </span>
+          <Link
+            href={`/scouting/compare?ids=${selected.join(",")}`}
+            aria-disabled={selected.length < 2}
+            className={`rounded-full bg-accent px-4 py-1.5 text-sm font-medium text-accent-foreground shadow-sm ${
+              selected.length < 2 ? "pointer-events-none opacity-50" : "hover:opacity-90"
+            }`}
+          >
+            {t("scoutingCompareGo")}
+          </Link>
+        </div>
+      )}
+
       {deleteError && (
         <div
           role="alert"
@@ -152,6 +219,18 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
         <ul className="mt-4 divide-y divide-border overflow-hidden rounded-2xl border border-border bg-surface shadow-sm">
           {visible.map((r) => (
             <li key={r.id} className="flex items-center transition-colors hover:bg-background/60">
+              {comparing && (
+                <label className="flex shrink-0 cursor-pointer items-center self-stretch pl-4">
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(r.id)}
+                    disabled={!selected.includes(r.id) && selected.length >= MAX_COMPARE}
+                    onChange={() => toggleSelected(r.id)}
+                    aria-label={r.name}
+                    className="h-4 w-4 accent-[var(--accent)]"
+                  />
+                </label>
+              )}
               <Link
                 href={`/scouting/${r.id}`}
                 className={`flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 sm:gap-4 ${isCoach ? "pr-1" : "pr-4"}`}
@@ -167,6 +246,9 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="truncate text-sm font-semibold">{r.name}</span>
+                    {r.tracking?.shortlisted && (
+                      <Icon name="star" filled className="h-3.5 w-3.5 shrink-0 text-amber-500" />
+                    )}
                     {r.flagUrl && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
@@ -204,12 +286,13 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
                       : `${t("scoutingReportsCount", { count: r.reportCount })} · ${formatDay(r.lastObservedOn!, locale)}`}
                   </span>
                 </div>
-                <div className="flex w-24 shrink-0 justify-end">
+                <div className="flex w-24 shrink-0 flex-col items-end gap-1">
                   {r.latestRecommendation ? (
                     <RecommendationBadge value={r.latestRecommendation} size="xs" />
                   ) : (
                     <span className="text-xs text-muted">–</span>
                   )}
+                  {r.tracking && r.tracking.status !== "observed" && <StatusBadge value={r.tracking.status} size="xs" />}
                 </div>
               </Link>
               {isCoach && (

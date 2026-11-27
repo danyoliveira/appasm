@@ -93,6 +93,132 @@ export function ScoutingRadar({ axes }: { axes: RadarAxis[] }) {
   );
 }
 
+// Two or three players on one radar (comparison). Series colors come from
+// the wrapper's --cmp-N variables (see COMPARE_COLORS_CLASS); a legend names
+// them, and the page has the same numbers in a table. Axes must have a value
+// for every player — the caller only passes complete axes.
+export function ScoutingCompareRadar({
+  axes,
+  series,
+}: {
+  axes: { key: string; label: string }[];
+  series: { name: string; color: string; values: number[] }[];
+}) {
+  const t = useTranslations("dashboard");
+  const locale = useLocale();
+  const [hover, setHover] = useState<number | null>(null);
+  if (axes.length < 3 || series.length < 2) return null;
+
+  const angle = (i: number) => -Math.PI / 2 + (i * 2 * Math.PI) / axes.length;
+  const point = (i: number, value: number) => {
+    const r = (value / 5) * R_RADIUS;
+    return { x: R_CENTER + r * Math.cos(angle(i)), y: R_CENTER + r * Math.sin(angle(i)) };
+  };
+  const pts = (values: number[]) =>
+    values.map((v, i) => point(i, v)).map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+
+  return (
+    <div>
+      <div className="relative">
+        <svg
+          viewBox={`0 0 ${R_SIZE} ${R_SIZE}`}
+          className="mx-auto w-full max-w-sm"
+          role="img"
+          aria-label={t("scoutingCompareRadarTitle")}
+          onPointerLeave={() => setHover(null)}
+        >
+          {[1, 2, 3, 4, 5].map((level) => (
+            <polygon key={level} points={pts(axes.map(() => level))} fill="none" stroke="currentColor" className="text-border" strokeWidth={1} />
+          ))}
+          {axes.map((a, i) => {
+            const end = point(i, 5);
+            return (
+              <g key={a.key}>
+                <line x1={R_CENTER} y1={R_CENTER} x2={end.x} y2={end.y} stroke="currentColor" className="text-border" strokeWidth={1} />
+                {/* Wide invisible spoke: hovering anywhere along an axis shows its values. */}
+                <line
+                  x1={R_CENTER}
+                  y1={R_CENTER}
+                  x2={end.x}
+                  y2={end.y}
+                  stroke="transparent"
+                  strokeWidth={22}
+                  onPointerEnter={() => setHover(i)}
+                />
+              </g>
+            );
+          })}
+          {series.map((s, si) => (
+            <polygon
+              key={si}
+              points={pts(s.values)}
+              fill={s.color}
+              fillOpacity={0.08}
+              stroke={s.color}
+              strokeWidth={2}
+              strokeLinejoin="round"
+              pointerEvents="none"
+            />
+          ))}
+          {series.map((s, si) =>
+            s.values.map((v, i) => {
+              const p = point(i, v);
+              return (
+                <g key={`${si}-${axes[i].key}`} pointerEvents="none">
+                  <circle cx={p.x} cy={p.y} r={6} className="fill-surface" />
+                  <circle cx={p.x} cy={p.y} r={4} fill={s.color} />
+                </g>
+              );
+            }),
+          )}
+          {axes.map((a, i) => {
+            const r = R_RADIUS + 16;
+            const x = R_CENTER + r * Math.cos(angle(i));
+            const y = R_CENTER + r * Math.sin(angle(i));
+            const cos = Math.cos(angle(i));
+            const anchor = Math.abs(cos) < 0.2 ? "middle" : cos > 0 ? "start" : "end";
+            const label = a.label.length > 16 ? `${a.label.slice(0, 15)}…` : a.label;
+            return (
+              <text
+                key={a.key}
+                x={x}
+                y={y}
+                textAnchor={anchor}
+                dominantBaseline="middle"
+                className={hover === i ? "fill-foreground text-[10px] font-semibold" : "fill-muted text-[10px]"}
+              >
+                <title>{a.label}</title>
+                {label}
+              </text>
+            );
+          })}
+        </svg>
+        {hover != null && (
+          <div className="pointer-events-none absolute left-1/2 top-0 -translate-x-1/2 rounded-lg border border-border bg-surface px-3 py-2 text-xs shadow-md">
+            <div className="mb-1 font-medium">{axes[hover].label}</div>
+            {series.map((s, si) => (
+              <div key={si} className="flex items-center gap-2">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: s.color }} />
+                <span className="flex-1 truncate">{s.name}</span>
+                <span className="font-semibold tabular-nums">{fmt(s.values[hover], locale)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+      {/* Legend: always present with 2+ series (identity is never color alone). */}
+      <ul className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs">
+        {series.map((s, si) => (
+          <li key={si} className="flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
+            {s.name}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 const L_WIDTH = 480;
 const L_HEIGHT = 170;
 const L_PAD_LEFT = 22;

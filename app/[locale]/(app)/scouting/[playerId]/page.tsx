@@ -12,12 +12,14 @@ import {
   areaAverages,
   criterionAverages,
   criterionLabel,
+  defaultTracking,
   overallTimeline,
   summarizeReports,
   type ScoutingCriterion,
   type ScoutingReport,
 } from "@/lib/scouting";
-import { loadScoutingCriteria, loadScoutingPlayer } from "@/lib/scoutingServer";
+import { loadScoutingCriteria, loadScoutingPlayer, loadScoutingTracking } from "@/lib/scoutingServer";
+import TrackingControls from "../TrackingControls";
 import BackLink from "../../BackLink";
 import { SectionHeading } from "../../OpponentScouting";
 import PlayerHero from "../../club/player/[playerId]/PlayerHero";
@@ -52,6 +54,10 @@ export default async function ScoutingPlayerPage({
   ]);
   if (!data) notFound();
   const isCoach = profile?.role === "coach";
+  // Status and shortlist are the coach's alone.
+  const tracking = isCoach
+    ? ((await loadScoutingTracking(supabase).catch(() => new Map())).get(playerId) ?? defaultTracking(playerId))
+    : null;
   const { player, reports } = data;
 
   const summary = summarizeReports(reports);
@@ -133,7 +139,12 @@ export default async function ScoutingPlayerPage({
       </PlayerHero>
 
       {isCoach && (
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+          {tracking && (
+            <div className="mr-auto">
+              <TrackingControls tracking={tracking} />
+            </div>
+          )}
           <ScoutingPlayerButton player={player} countries={options} />
           <Link
             href={`/scouting/${player.id}/reports/new`}

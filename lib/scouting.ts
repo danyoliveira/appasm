@@ -504,6 +504,135 @@ export function isPresetKey(value: unknown): value is string {
   return typeof value === "string" && PRESET_KEYS.has(value);
 }
 
+// --- Decision tracking (coach only) -------------------------------------------
+
+export const PLAYER_STATUSES = ["observed", "following", "priority", "negotiating", "signed", "discarded"] as const;
+export type PlayerStatus = (typeof PLAYER_STATUSES)[number];
+
+export function isPlayerStatus(value: unknown): value is PlayerStatus {
+  return typeof value === "string" && (PLAYER_STATUSES as readonly string[]).includes(value);
+}
+
+export interface PlayerTracking {
+  playerId: string;
+  status: PlayerStatus;
+  // Null for a player who was never moved (no row yet).
+  statusChangedAt: string | null;
+  shortlisted: boolean;
+  shortlistOrder: number;
+}
+
+export const SCOUTING_TRACKING_COLUMNS = "scouting_player_id, status, status_changed_at, shortlisted, shortlist_order";
+
+export interface PlayerTrackingRow {
+  scouting_player_id: string;
+  status: string;
+  status_changed_at: string | null;
+  shortlisted: boolean;
+  shortlist_order: number;
+}
+
+export function rowToTracking(row: PlayerTrackingRow): PlayerTracking {
+  return {
+    playerId: row.scouting_player_id,
+    status: isPlayerStatus(row.status) ? row.status : "observed",
+    statusChangedAt: row.status_changed_at,
+    shortlisted: row.shortlisted,
+    shortlistOrder: row.shortlist_order,
+  };
+}
+
+// A player with no tracking row yet: observed, not shortlisted.
+export function defaultTracking(playerId: string): PlayerTracking {
+  return { playerId, status: "observed", statusChangedAt: null, shortlisted: false, shortlistOrder: 0 };
+}
+
+export interface ShortlistEntry {
+  playerId: string;
+  order: number;
+  // Players are ranked within their position (shortlist per position).
+  position: string | null;
+}
+
+// Swaps a shortlisted player with the neighbour in the same position; returns
+// every entry's new order (renumbered 0..n-1 within each position).
+export function reorderShortlist(
+  entries: ShortlistEntry[],
+  playerId: string,
+  direction: "up" | "down",
+): { playerId: string; order: number }[] {
+  const target = entries.find((e) => e.playerId === playerId);
+  if (!target) return entries.map((e) => ({ playerId: e.playerId, order: e.order }));
+  const out: { playerId: string; order: number }[] = [];
+  const positions = [...new Set(entries.map((e) => e.position))];
+  for (const position of positions) {
+    const group = entries
+      .filter((e) => e.position === position)
+      .sort((a, b) => a.order - b.order || a.playerId.localeCompare(b.playerId));
+    if (position === target.position) {
+      const i = group.findIndex((e) => e.playerId === playerId);
+      const j = direction === "up" ? i - 1 : i + 1;
+      if (j >= 0 && j < group.length) [group[i], group[j]] = [group[j], group[i]];
+    }
+    group.forEach((e, i) => out.push({ playerId: e.playerId, order: i }));
+  }
+  return out;
+}
+
+// --- Comparison ---------------------------------------------------------------
+
+export const MAX_COMPARE = 3;
+
+// "?ids=a,b,c" → up to three distinct player ids (uuids only).
+export function parseCompareIds(raw: string | string[] | undefined): string[] {
+  const text = Array.isArray(raw) ? raw.join(",") : (raw ?? "");
+  const ids = text
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => /^[0-9a-f-]{36}$/i.test(s));
+  return [...new Set(ids)].slice(0, MAX_COMPARE);
+}
+
+export interface CompareRow<K> {
+  key: K;
+  // One value per compared player, in the same order (null = not rated).
+  values: (number | null)[];
+  // Indexes of the highest value, when 2+ players have one (ties included).
+  best: number[];
+}
+
+function withBest<K>(key: K, values: (number | null)[]): CompareRow<K> {
+  const present = values.filter((v): v is number => v != null);
+  if (present.length < 2) return { key, values, best: [] };
+  const max = Math.max(...present);
+  // Compare at the displayed precision (one decimal), so 3.95 vs 4.0 ties.
+  const shown = (v: number) => Math.round(v * 10);
+  return { key, values, best: values.flatMap((v, i) => (v != null && shown(v) === shown(max) ? [i] : [])) };
+}
+
+// Area and criterion averages side by side for the compared players, in the
+// coach's order; only rows that at least one player has a score for.
+export function compareAssessments(
+  players: { reports: ScoutingReport[] }[],
+  criteria: ScoutingCriterion[],
+): { areas: CompareRow<CriterionArea | null>[]; criteria: CompareRow<ScoutingCriterion>[] } {
+  const perPlayerAreas = players.map((p) => areaAverages(p.reports, criteria));
+  const perPlayerCriteria = players.map((p) => criterionAverages(p.reports, criteria));
+  const areaOrder: (CriterionArea | null)[] = [...CRITERION_AREAS, null];
+  const areas = areaOrder
+    .map((area) => withBest(area, perPlayerAreas.map((list) => list.find((a) => a.area === area)?.average ?? null)))
+    .filter((row) => row.values.some((v) => v != null));
+  const criteriaRows = sortCriteria(criteria)
+    .map((c) =>
+      withBest(
+        c,
+        perPlayerCriteria.map((list) => list.find((a) => a.criterion.id === c.id)?.average ?? null),
+      ),
+    )
+    .filter((row) => row.values.some((v) => v != null));
+  return { areas, criteria: criteriaRows };
+}
+
 // What to call a criterion on screen: the translated preset name, or the
 // coach's own name. `translate` is next-intl's t() for "dashboard".
 export function criterionLabel(criterion: Pick<ScoutingCriterion, "name" | "presetKey">, translate: (key: string) => string) {

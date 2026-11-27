@@ -47,6 +47,14 @@ const ICON_PATHS = {
     </>
   ),
   x: <path d="M18 6 6 18M6 6l12 12" />,
+  star: <path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z" />,
+  columns: (
+    <>
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M9 4v16M15 4v16" />
+    </>
+  ),
+  compare: <path d="M8 3v18M16 3v18M3 8h5M16 16h5M3 16h5M16 8h5" />,
   check: <path d="M20 6 9 17l-5-5" />,
   pin: <path d="M12 17v5M9 10.76V4h6v6.76l3 3.24v2H6v-2z" />,
   bell: <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0" />,
