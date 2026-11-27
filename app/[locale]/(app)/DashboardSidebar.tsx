@@ -35,6 +35,22 @@ function ClubIcon() {
   );
 }
 
+// Binoculars.
+function ScoutingIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" strokeWidth={1.75}>
+      <circle cx="6.5" cy="15.5" r="3.5" stroke="currentColor" />
+      <circle cx="17.5" cy="15.5" r="3.5" stroke="currentColor" />
+      <path
+        d="M10 15.5h4M4 13l2-7h3l1 5M20 13l-2-7h-3l-1 5"
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 // A whistle.
 function RefereeIcon() {
   return (
@@ -96,6 +112,7 @@ export default function DashboardSidebar({ fullName, email, avatarUrl, showArchi
       icon: <PreparationIcon />,
       exact: false,
     },
+    { href: "/scouting", label: t("navScouting"), icon: <ScoutingIcon />, exact: false },
     { href: "/referees", label: t("navReferees"), icon: <RefereeIcon />, exact: false },
     { href: "/profile", label: t("navProfile"), icon: <ProfileIcon />, exact: false },
     ...(showArchive

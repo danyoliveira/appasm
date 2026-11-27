@@ -1,0 +1,227 @@
+import { describe, expect, it } from "vitest";
+import {
+  cleanRatings,
+  cleanVideoLinks,
+  criterionAverages,
+  detailedPositionFromApi,
+  matchContextFor,
+  pickCurrentClub,
+  parseRatings,
+  positionGroup,
+  reorderCriteria,
+  seasonForDate,
+  sortReportsNewestFirst,
+  summarizeReports,
+  type ScoutingCriterion,
+  type ScoutingReport,
+} from "./scouting";
+
+function report(overrides: Partial<ScoutingReport>): ScoutingReport {
+  return {
+    id: "r",
+    playerId: "p",
+    stintId: null,
+    reportType: "match",
+    observedOn: "2026-10-01",
+    matchLabel: null,
+    competition: null,
+    viewing: "live",
+    minutesWatched: null,
+    positionPlayed: null,
+    clubId: null,
+    clubName: null,
+    clubLogo: null,
+    overallRating: 3,
+    recommendation: "follow",
+    ratings: {},
+    strengths: null,
+    weaknesses: null,
+    summary: null,
+    videoLinks: [],
+    createdAt: "2026-10-01T20:00:00Z",
+    updatedAt: "2026-10-01T20:00:00Z",
+    ...overrides,
+  };
+}
+
+function criterion(id: string, sortOrder: number, archivedAt: string | null = null): ScoutingCriterion {
+  return { id, name: id, sortOrder, archivedAt };
+}
+
+describe("parseRatings / cleanRatings", () => {
+  it("keeps only integer scores between 1 and 5", () => {
+    expect(parseRatings({ a: 1, b: 5, c: 0, d: 6, e: 2.5, f: "3" })).toEqual({ a: 1, b: 5 });
+  });
+
+  it("returns an empty object for anything that isn't a plain object", () => {
+    expect(parseRatings(null)).toEqual({});
+    expect(parseRatings([3])).toEqual({});
+    expect(parseRatings("x")).toEqual({});
+  });
+
+  it("drops criteria that don't exist", () => {
+    expect(cleanRatings({ a: 3, gone: 4 }, ["a", "b"])).toEqual({ a: 3 });
+  });
+});
+
+describe("cleanVideoLinks", () => {
+  it("keeps trimmed http(s) links once each", () => {
+    expect(
+      cleanVideoLinks([" https://youtu.be/x ", "https://youtu.be/x", "ftp://a.b/c", "not a url", "", "http://a.pt"]),
+    ).toEqual(["https://youtu.be/x", "http://a.pt"]);
+  });
+
+  it("caps the number of links", () => {
+    const links = Array.from({ length: 15 }, (_, i) => `https://v.pt/${i}`);
+    expect(cleanVideoLinks(links)).toHaveLength(10);
+  });
+});
+
+describe("positions", () => {
+  it("groups detailed positions", () => {
+    expect(positionGroup("goalkeeper")).toBe("goalkeeper");
+    expect(positionGroup("left_back")).toBe("defender");
+    expect(positionGroup("attacking_mid")).toBe("midfielder");
+    expect(positionGroup("left_winger")).toBe("attacker");
+    expect(positionGroup(null)).toBeNull();
+  });
+
+  it("only maps the goalkeeper from the API's broad position", () => {
+    expect(detailedPositionFromApi("Goalkeeper")).toBe("goalkeeper");
+    expect(detailedPositionFromApi("Defender")).toBeNull();
+    expect(detailedPositionFromApi(null)).toBeNull();
+  });
+});
+
+describe("summaries", () => {
+  const reports = [
+    report({ id: "old", observedOn: "2026-09-01", overallRating: 2, recommendation: "review", ratings: { a: 2 } }),
+    report({ id: "new", observedOn: "2026-11-01", overallRating: 4, recommendation: "sign", ratings: { a: 4, b: 5 } }),
+  ];
+
+  it("sorts newest first, by day watched then by creation", () => {
+    const sameDay = [
+      report({ id: "first", observedOn: "2026-11-01", createdAt: "2026-11-01T10:00:00Z" }),
+      report({ id: "second", observedOn: "2026-11-01", createdAt: "2026-11-01T12:00:00Z" }),
+      report({ id: "older", observedOn: "2026-10-01" }),
+    ];
+    expect(sortReportsNewestFirst(sameDay).map((r) => r.id)).toEqual(["second", "first", "older"]);
+  });
+
+  it("takes the recommendation from the latest report and averages the overall rating", () => {
+    expect(summarizeReports(reports)).toEqual({
+      reportCount: 2,
+      averageOverall: 3,
+      lastObservedOn: "2026-11-01",
+      latestRecommendation: "sign",
+      latestOverall: 4,
+    });
+  });
+
+  it("summarizes no reports as empty", () => {
+    expect(summarizeReports([])).toEqual({
+      reportCount: 0,
+      averageOverall: null,
+      lastObservedOn: null,
+      latestRecommendation: null,
+      latestOverall: null,
+    });
+  });
+
+  it("averages each criterion over the reports that rated it, in the coach's order", () => {
+    const result = criterionAverages(reports, [criterion("b", 0), criterion("a", 1), criterion("unused", 2)]);
+    expect(result.map((r) => [r.criterion.id, r.average, r.count])).toEqual([
+      ["b", 5, 1],
+      ["a", 3, 2],
+    ]);
+  });
+});
+
+describe("reorderCriteria", () => {
+  const criteria = [criterion("a", 0), criterion("b", 1), criterion("old", 2, "2026-01-01"), criterion("c", 5)];
+
+  it("swaps with the neighbour and renumbers the active criteria", () => {
+    expect(reorderCriteria(criteria, "c", "up")).toEqual([
+      { id: "a", sortOrder: 0 },
+      { id: "c", sortOrder: 1 },
+      { id: "b", sortOrder: 2 },
+    ]);
+  });
+
+  it("leaves the order alone at the edges", () => {
+    expect(reorderCriteria(criteria, "a", "up").map((c) => c.id)).toEqual(["a", "b", "c"]);
+    expect(reorderCriteria(criteria, "c", "down").map((c) => c.id)).toEqual(["a", "b", "c"]);
+  });
+});
+
+describe("seasonForDate", () => {
+  it("starts a new season in July", () => {
+    expect(seasonForDate(new Date("2026-11-27T00:00:00Z"))).toBe(2026);
+    expect(seasonForDate(new Date("2027-03-01T00:00:00Z"))).toBe(2026);
+    expect(seasonForDate(new Date("2027-07-01T00:00:00Z"))).toBe(2027);
+  });
+});
+
+describe("matchContextFor", () => {
+  const context = {
+    matchLabel: "A 1-0 B",
+    competition: "Liga 2",
+    viewing: "video" as const,
+    minutesWatched: 90,
+    positionPlayed: "striker" as const,
+  };
+
+  it("drops every match detail from a general report", () => {
+    expect(matchContextFor("general", context)).toEqual({
+      matchLabel: null,
+      competition: null,
+      viewing: null,
+      minutesWatched: null,
+      positionPlayed: null,
+    });
+  });
+
+  it("keeps a match report's details as they are", () => {
+    expect(matchContextFor("match", context)).toEqual(context);
+  });
+});
+
+describe("pickCurrentClub", () => {
+  const a = { id: 1, name: "A", logo: "https://a.png" };
+  const b = { id: 2, name: "B", logo: "https://b.png" };
+  const c = { id: 3, name: "C", logo: null };
+
+  it("prefers a transfer made since the start of the stats' season", () => {
+    expect(
+      pickCurrentClub([{ ...a, minutes: 900 }], 2026, [
+        { date: "2025-01-10", team: a },
+        { date: "2027-01-15", team: b },
+      ]),
+    ).toEqual(b);
+  });
+
+  it("counts the summer window as part of the season", () => {
+    expect(pickCurrentClub([{ ...a, minutes: 300 }], 2026, [{ date: "2026-06-20", team: b }])).toEqual(b);
+  });
+
+  it("uses the club with the most minutes when the last transfer is older", () => {
+    expect(
+      pickCurrentClub(
+        [
+          { ...a, minutes: 200 },
+          { ...b, minutes: 1500 },
+        ],
+        2026,
+        [{ date: "2024-08-01", team: c }],
+      ),
+    ).toEqual(b);
+  });
+
+  it("falls back to the last transfer when there are no stats", () => {
+    expect(pickCurrentClub([], null, [{ date: "2023-07-01", team: c }])).toEqual(c);
+  });
+
+  it("returns null with nothing to go on", () => {
+    expect(pickCurrentClub([], null, [])).toBeNull();
+  });
+});
