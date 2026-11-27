@@ -46,6 +46,28 @@ export interface PlayerPdfLabels {
   footer: string;
 }
 
+// One earlier report as a table row (never split across pages).
+function previousRow(r: PlayerPdfData["previous"][number], key: number) {
+  return (
+    <View
+      key={key}
+      wrap={false}
+      style={{ flexDirection: "row", alignItems: "center", paddingVertical: 4, borderBottomWidth: 0.5, borderBottomColor: BORDER }}
+    >
+      <Text style={{ width: 70, fontSize: 8.5 }}>{r.date}</Text>
+      <Text style={{ width: 50, fontSize: 8.5, color: MUTED }}>{r.type}</Text>
+      <Text style={{ flex: 1, fontSize: 8.5 }}>{r.match}</Text>
+      <View style={{ width: 50, flexDirection: "row", alignItems: "center" }}>
+        <Text style={{ fontSize: 9, fontWeight: 700, marginRight: 4 }}>{r.overall}</Text>
+        <Dots value={r.overall} size={4} />
+      </View>
+      <View style={{ width: 80, flexDirection: "row" }}>
+        <Pill label={r.recommendation.label} colors={r.recommendation.colors} />
+      </View>
+    </View>
+  );
+}
+
 export default function ScoutingPlayerPdf({
   data,
   labels,
@@ -156,17 +178,20 @@ export default function ScoutingPlayerPdf({
           </View>
         )}
 
-        {/* Latest report, in full */}
-        <Text style={s.sectionTitle}>{labels.latestReport}</Text>
+        {/* Latest report, in full. Title + heading + verdict always stay
+            together, so a title never ends a page on its own. */}
         {data.latest ? (
           <View>
-            <Text style={{ fontSize: 10.5, fontWeight: 700 }}>{data.latest.heading}</Text>
-            {data.latest.context && <Text style={{ ...s.muted, marginTop: 2 }}>{data.latest.context}</Text>}
-            <View style={{ flexDirection: "row", alignItems: "center", marginTop: 8 }}>
-              <Text style={{ fontSize: 8, color: MUTED, textTransform: "uppercase", marginRight: 6 }}>{labels.overall}</Text>
-              <Dots value={data.latest.overall} size={6} />
-              <Text style={{ fontSize: 11, fontWeight: 700, marginLeft: 4, marginRight: 12 }}>{data.latest.overall}</Text>
-              <Pill label={data.latest.recommendation.label} colors={data.latest.recommendation.colors} />
+            <View wrap={false}>
+              <Text style={s.sectionTitle}>{labels.latestReport}</Text>
+              <Text style={{ fontSize: 10.5, fontWeight: 700 }}>{data.latest.heading}</Text>
+              {data.latest.context && <Text style={{ ...s.muted, marginTop: 2 }}>{data.latest.context}</Text>}
+              <View style={{ flexDirection: "row", alignItems: "center", marginTop: 8 }}>
+                <Text style={{ fontSize: 8, color: MUTED, textTransform: "uppercase", marginRight: 6 }}>{labels.overall}</Text>
+                <Dots value={data.latest.overall} size={6} />
+                <Text style={{ fontSize: 11, fontWeight: 700, marginLeft: 4, marginRight: 12 }}>{data.latest.overall}</Text>
+                <Pill label={data.latest.recommendation.label} colors={data.latest.recommendation.colors} />
+              </View>
             </View>
 
             {data.latest.ratings.length > 0 && (
@@ -174,6 +199,7 @@ export default function ScoutingPlayerPdf({
                 {data.latest.ratings.map((r, i) => (
                   <View
                     key={i}
+                    wrap={false}
                     style={{
                       width: "50%",
                       flexDirection: "row",
@@ -190,8 +216,9 @@ export default function ScoutingPlayerPdf({
               </View>
             )}
 
+            {/* Strengths / weaknesses: one block, never cut in two. */}
             {(data.latest.strengths || data.latest.weaknesses) && (
-              <View style={{ flexDirection: "row", marginTop: 10 }}>
+              <View wrap={false} style={{ flexDirection: "row", marginTop: 10 }}>
                 {data.latest.strengths && (
                   <View style={{ flex: 1, backgroundColor: "#f0fdf4", borderRadius: 4, padding: 8, marginRight: 6 }}>
                     <Text style={{ fontSize: 7.5, fontWeight: 700, color: "#15803d", textTransform: "uppercase" }}>
@@ -211,64 +238,61 @@ export default function ScoutingPlayerPdf({
               </View>
             )}
 
+            {/* Notes can be long and flow onto the next page — but the label
+                never stays behind without at least a few lines under it. */}
             {data.latest.summary && (
               <View style={{ marginTop: 10 }}>
-                <Text style={{ fontSize: 7.5, fontWeight: 700, color: MUTED, textTransform: "uppercase" }}>
+                <Text
+                  minPresenceAhead={40}
+                  style={{ fontSize: 7.5, fontWeight: 700, color: MUTED, textTransform: "uppercase" }}
+                >
                   {labels.summary}
                 </Text>
-                <Text style={{ fontSize: 9.5, marginTop: 3, lineHeight: 1.5 }}>{data.latest.summary}</Text>
+                <Text style={{ fontSize: 9.5, marginTop: 3, lineHeight: 1.5 }} orphans={3} widows={3}>
+                  {data.latest.summary}
+                </Text>
               </View>
             )}
           </View>
         ) : (
-          <Text style={s.muted}>{labels.noReports}</Text>
+          <View wrap={false}>
+            <Text style={s.sectionTitle}>{labels.latestReport}</Text>
+            <Text style={s.muted}>{labels.noReports}</Text>
+          </View>
         )}
 
-        {/* Earlier reports, one line each */}
+        {/* Earlier reports, one line each. Title + column headings + first
+            row move together; later rows can flow onto the next page. */}
         {data.previous.length > 0 && (
           <View>
-            <Text style={s.sectionTitle}>{labels.previousReports}</Text>
-            <View style={{ flexDirection: "row", paddingBottom: 3, borderBottomWidth: 1, borderBottomColor: BORDER }}>
-              {[
-                { label: labels.colDate, width: 70 },
-                { label: labels.colType, width: 50 },
-                { label: labels.colMatch, flex: 1 },
-                { label: labels.colOverall, width: 50 },
-                { label: labels.colRecommendation, width: 80 },
-              ].map((col, i) => (
-                <Text
-                  key={i}
-                  style={{
-                    width: col.width,
-                    flex: col.flex,
-                    fontSize: 7.5,
-                    fontWeight: 700,
-                    color: MUTED,
-                    textTransform: "uppercase",
-                  }}
-                >
-                  {col.label}
-                </Text>
-              ))}
-            </View>
-            {data.previous.map((r, i) => (
-              <View
-                key={i}
-                wrap={false}
-                style={{ flexDirection: "row", alignItems: "center", paddingVertical: 4, borderBottomWidth: 0.5, borderBottomColor: BORDER }}
-              >
-                <Text style={{ width: 70, fontSize: 8.5 }}>{r.date}</Text>
-                <Text style={{ width: 50, fontSize: 8.5, color: MUTED }}>{r.type}</Text>
-                <Text style={{ flex: 1, fontSize: 8.5 }}>{r.match}</Text>
-                <View style={{ width: 50, flexDirection: "row", alignItems: "center" }}>
-                  <Text style={{ fontSize: 9, fontWeight: 700, marginRight: 4 }}>{r.overall}</Text>
-                  <Dots value={r.overall} size={4} />
-                </View>
-                <View style={{ width: 80, flexDirection: "row" }}>
-                  <Pill label={r.recommendation.label} colors={r.recommendation.colors} />
-                </View>
+            <View wrap={false}>
+              <Text style={s.sectionTitle}>{labels.previousReports}</Text>
+              <View style={{ flexDirection: "row", paddingBottom: 3, borderBottomWidth: 1, borderBottomColor: BORDER }}>
+                {[
+                  { label: labels.colDate, width: 70 },
+                  { label: labels.colType, width: 50 },
+                  { label: labels.colMatch, flex: 1 },
+                  { label: labels.colOverall, width: 50 },
+                  { label: labels.colRecommendation, width: 80 },
+                ].map((col, i) => (
+                  <Text
+                    key={i}
+                    style={{
+                      width: col.width,
+                      flex: col.flex,
+                      fontSize: 7.5,
+                      fontWeight: 700,
+                      color: MUTED,
+                      textTransform: "uppercase",
+                    }}
+                  >
+                    {col.label}
+                  </Text>
+                ))}
               </View>
-            ))}
+              {previousRow(data.previous[0], 0)}
+            </View>
+            {data.previous.slice(1).map((r, i) => previousRow(r, i + 1))}
           </View>
         )}
 

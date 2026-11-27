@@ -89,4 +89,26 @@ describe("buildPlayerPdfData", () => {
     expect(data.previous).toEqual([]);
     expect(data.radar).toBeNull();
   });
+
+  it("doesn't repeat a criterion named like its own area", () => {
+    const areaNamed: ScoutingCriterion[] = [
+      { id: "tec", name: "Técnico", presetKey: "technical", area: "technical", positions: [], sortOrder: 0, archivedAt: null },
+      { id: "pass", name: "Passe", presetKey: "passing", area: "technical", positions: [], sortOrder: 1, archivedAt: null },
+    ];
+    // Both translate to the same text as the area ("Técnico") vs a real criterion.
+    const tr = (key: string, values?: Record<string, string | number>) =>
+      key === "scoutingPreset_technical" || key === "scoutingArea_technical" ? "Técnico" : t(key, values);
+    const data = buildPlayerPdfData(
+      { player, reports: [report({ ratings: { tec: 3, pass: 4 } })], criteria: areaNamed, age: null, nationality: null },
+      tr,
+      "pt",
+    );
+    expect(data.areaGroups).toHaveLength(1);
+    expect(data.areaGroups[0].items.map((i) => i.label)).toEqual(["scoutingPreset_passing"]);
+  });
+
+  it("uses a short date for earlier reports", () => {
+    const data = buildPlayerPdfData({ player, reports, criteria, age: null, nationality: null }, t, "pt");
+    expect(data.previous[0].date).toBe("01/09/2026");
+  });
 });

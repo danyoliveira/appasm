@@ -14,7 +14,8 @@ import {
   type ScoutingReport,
 } from "@/lib/scouting";
 import type { PlayerPdfData } from "./ScoutingPlayerPdf";
-import { RECOMMENDATION_COLORS, STATUS_COLORS, formatPdfDay } from "./pdfShared";
+import { normalize } from "@/lib/text";
+import { RECOMMENDATION_COLORS, STATUS_COLORS, formatPdfDay, formatPdfShortDay } from "./pdfShared";
 
 export interface PlayerPdfInput {
   player: ScoutingPlayer;
@@ -45,14 +46,20 @@ export function buildPlayerPdfData(input: PlayerPdfInput, t: Translate, locale: 
         : null;
 
   const areaGroups = [...CRITERION_AREAS, null]
-    .map((area) => ({
-      title: areaTitle(area),
-      average: areas.find((a) => a.area === area)?.average ?? null,
-      items: averages
-        .filter((a) => a.criterion.area === area)
-        .map((a) => ({ label: label(a.criterion), average: a.average, count: t("scoutingReportsCount", { count: a.count }) })),
-    }))
-    .filter((g) => g.items.length > 0);
+    .filter((area) => averages.some((a) => a.criterion.area === area))
+    .map((area) => {
+      const title = areaTitle(area);
+      const inArea = averages.filter((a) => a.criterion.area === area);
+      return {
+        title,
+        average: areas.find((a) => a.area === area)?.average ?? null,
+        // A criterion named like its own area ("Técnico" under Técnico) would
+        // just repeat the area's line — the area line already says it.
+        items: inArea
+          .filter((a) => normalize(label(a.criterion).trim()) !== normalize(title.trim()))
+          .map((a) => ({ label: label(a.criterion), average: a.average, count: t("scoutingReportsCount", { count: a.count }) })),
+      };
+    });
 
   const recommendationPill = (r: ScoutingReport) => ({
     label: t(`scoutingRecommendation_${r.recommendation}`),
@@ -126,7 +133,7 @@ export function buildPlayerPdfData(input: PlayerPdfInput, t: Translate, locale: 
         }
       : null,
     previous: previous.map((r) => ({
-      date: formatPdfDay(r.observedOn, locale),
+      date: formatPdfShortDay(r.observedOn, locale),
       type: typeLabel(r),
       match: r.matchLabel ?? r.competition ?? "–",
       overall: r.overallRating,

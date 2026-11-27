@@ -91,6 +91,60 @@ describe("scouting PDFs", () => {
     expect(isPdf(buffer)).toBe(true);
   });
 
+  it("renders the reported case: earlier reports starting at the bottom of page 1", async () => {
+    const data: PlayerPdfData = {
+      name: "Z. Debast",
+      photo: null,
+      factsLine: "Defesa central  ·  23 anos  ·  Pé dir.",
+      clubLine: "Sporting CP  ·  Bélgica",
+      tiles: [
+        { label: "Relatórios", value: "3" },
+        { label: "Média", value: "2.3", dots: 2.3 },
+        { label: "Última recomendação", pill: { label: "Seguir", colors: RECOMMENDATION_COLORS.follow } },
+        { label: "Estado", pill: { label: "Observado", colors: STATUS_COLORS.observed } },
+      ],
+      radar: {
+        title: "Média por área",
+        axes: [
+          { label: "Técnico", value: 2.3 },
+          { label: "Tático", value: 3 },
+          { label: "Físico", value: 2.7 },
+          { label: "Mental", value: 3.3 },
+        ],
+      },
+      areaGroups: [
+        { title: "Técnico", average: 2.3, items: [] },
+        { title: "Tático", average: 3, items: [] },
+        { title: "Físico", average: 2.7, items: [] },
+        { title: "Mental", average: 3.3, items: [] },
+      ],
+      latest: {
+        heading: "27 de nov. de 2026  ·  Geral",
+        context: "Sporting CP",
+        overall: 1,
+        recommendation: { label: "Seguir", colors: RECOMMENDATION_COLORS.follow },
+        ratings: [
+          { label: "Técnico", value: 1 },
+          { label: "Tático", value: 1 },
+          { label: "Físico", value: 1 },
+          { label: "Mental", value: 1 },
+        ],
+        strengths: "Boa saída de bola.",
+        weaknesses: "Lento a recuperar.",
+        summary: "Notas curtas.",
+      },
+      previous: [
+        { date: "27/11/2026", type: "Geral", match: "–", overall: 2, recommendation: { label: "Descartar", colors: RECOMMENDATION_COLORS.discard } },
+        { date: "27/11/2026", type: "Geral", match: "–", overall: 4, recommendation: { label: "Seguir", colors: RECOMMENDATION_COLORS.follow } },
+      ],
+    };
+    const buffer = await render(
+      createElement(ScoutingPlayerPdf, { data, labels: playerLabels, generatedAt: new Date("2026-11-27"), locale: "pt" }),
+      "player-reported.pdf",
+    );
+    expect(isPdf(buffer)).toBe(true);
+  });
+
   it("renders a player with no reports and no radar", async () => {
     const data: PlayerPdfData = {
       name: "Sem Relatórios",

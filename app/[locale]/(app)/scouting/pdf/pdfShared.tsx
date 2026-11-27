@@ -161,6 +161,16 @@ export function formatPdfDay(date: string, locale: string): string {
   });
 }
 
+// Short numeric form for table cells ("27/11/2026"), which never wraps.
+export function formatPdfShortDay(date: string, locale: string): string {
+  return new Date(`${date}T12:00:00Z`).toLocaleDateString(locale, {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 // An image the PDF can embed: fetched up front as a data URL, so a photo
 // host without CORS headers just means "no photo" instead of a failed PDF.
 export async function toDataUrl(url: string | null): Promise<string | null> {
