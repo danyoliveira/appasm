@@ -1,14 +1,14 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
 import Icon from "@/components/Icon";
-import { normalize } from "@/lib/text";
-import { PLAYER_STATUSES, POSITION_GROUPS, type PlayerStatus, type PositionGroup } from "@/lib/scouting";
+import { PLAYER_STATUSES, type PlayerStatus } from "@/lib/scouting";
 import { setScoutingPlayerShortlisted, setScoutingPlayerStatus } from "../actions";
 import type { ScoutingListRow } from "../ScoutingList";
-import { RatingDots, RecommendationBadge, STATUS_CLASSES, formatRating, scoutingInputClass } from "../scoutingUi";
+import { RatingDots, RecommendationBadge, STATUS_CLASSES, formatRating } from "../scoutingUi";
+import AddToBoard from "./AddToBoard";
 
 // Only players the coach is actually working on are on the board: from
 // "following" on. "Closed" outcomes sit apart, folded away.
@@ -27,9 +27,6 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
   // Moves made here show at once (and roll back if saving fails).
   const [statusById, setStatusById] = useState<Record<string, PlayerStatus | null>>({});
   const [starredById, setStarredById] = useState<Record<string, boolean>>({});
-  const [query, setQuery] = useState("");
-  const [group, setGroup] = useState<PositionGroup | "all">("all");
-  const [maxAge, setMaxAge] = useState("");
   const [showClosed, setShowClosed] = useState(false);
   const [dragId, setDragId] = useState<string | null>(null);
   const [overColumn, setOverColumn] = useState<PlayerStatus | null>(null);
@@ -39,17 +36,6 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
   const statusOf = (r: ScoutingListRow): PlayerStatus | null =>
     r.id in statusById ? statusById[r.id] : (r.tracking?.status ?? null);
   const isStarred = (r: ScoutingListRow): boolean => starredById[r.id] ?? r.tracking?.shortlisted ?? false;
-
-  const visible = useMemo(() => {
-    const q = normalize(query.trim());
-    const age = maxAge.trim() === "" ? null : Number(maxAge);
-    return rows.filter(
-      (r) =>
-        (group === "all" || r.group === group) &&
-        (age == null || !Number.isFinite(age) || (r.age != null && r.age <= age)) &&
-        (!q || normalize(r.name).includes(q) || (r.clubName != null && normalize(r.clubName).includes(q))),
-    );
-  }, [rows, query, group, maxAge]);
 
   function move(r: ScoutingListRow, next: PlayerStatus) {
     const previous = statusOf(r);
@@ -83,7 +69,7 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
     });
   }
 
-  const byStatus = (status: PlayerStatus) => visible.filter((r) => statusOf(r) === status);
+  const byStatus = (status: PlayerStatus) => rows.filter((r) => statusOf(r) === status);
   const closedCount = CLOSED.reduce((n, s) => n + byStatus(s).length, 0);
   // Not on the board yet (no status, or only observed): can be brought in.
   const addable = rows
@@ -266,68 +252,9 @@ export default function ScoutingBoard({ rows }: { rows: ScoutingListRow[] }) {
 
   return (
     <div className="mt-6">
-      {/* Filters: one row. */}
-      <div className="flex flex-col gap-2 rounded-2xl border border-border bg-surface p-3 shadow-sm sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
-            <Icon name="search" />
-          </span>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder={t("scoutingSearchPlaceholder")}
-            className={`${scoutingInputClass} bg-surface pl-9`}
-          />
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <select
-            value={group}
-            onChange={(e) => setGroup(e.target.value as PositionGroup | "all")}
-            aria-label={t("manualPlayerPositionLabel")}
-            className={`${scoutingInputClass} bg-surface sm:w-40`}
-          >
-            <option value="all">{t("scoutingFilterAllPositions")}</option>
-            {POSITION_GROUPS.map((g) => (
-              <option key={g} value={g}>
-                {t(`scoutingGroup_${g}`)}
-              </option>
-            ))}
-          </select>
-          <input
-            type="number"
-            inputMode="numeric"
-            min={14}
-            max={45}
-            value={maxAge}
-            onChange={(e) => setMaxAge(e.target.value)}
-            placeholder={t("scoutingBoardMaxAge")}
-            aria-label={t("scoutingBoardMaxAge")}
-            className={`${scoutingInputClass} bg-surface sm:w-28`}
-          />
-        </div>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-1">
-        <p className="text-xs text-muted">{t("scoutingBoardHowTo")}</p>
-        {addable.length > 0 && (
-          <select
-            value=""
-            onChange={(e) => {
-              const row = rows.find((r) => r.id === e.target.value);
-              if (row) move(row, "following");
-            }}
-            aria-label={t("scoutingBoardAdd")}
-            className={`${scoutingInputClass} w-auto bg-surface py-1.5 text-xs`}
-          >
-            <option value="">{t("scoutingBoardAdd")}</option>
-            {addable.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.name}
-                {r.clubName ? ` · ${r.clubName}` : ""}
-              </option>
-            ))}
-          </select>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="max-w-xl text-xs text-muted">{t("scoutingBoardHowTo")}</p>
+        <AddToBoard players={addable} onAdd={(p) => move(p, "following")} />
       </div>
 
       {error && (

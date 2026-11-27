@@ -1185,7 +1185,6 @@
     "scoutingBoardButton": "Tablero",
     "scoutingBoardTitle": "Tablero de decisión",
     "scoutingBoardEmptyColumn": "Sin jugadores",
-    "scoutingBoardMaxAge": "Edad máx.",
     "scoutingBoardMoveTo": "Cambiar el estado de {name}",
     "scoutingShortlistTitle": "Shortlist",
     "scoutingShortlistSubtitle": "Tus elegidos por posición, por orden de preferencia. Solo tú lo ves.",
@@ -1221,7 +1220,9 @@
     "sidebarCollapse": "Contraer menú",
     "sidebarExpand": "Expandir menú",
     "scoutingBoardSubtitle": "Los jugadores en los que estás trabajando, de En seguimiento en adelante. Solo tú lo ves.",
-    "scoutingBoardAdd": "Añadir al tablero…",
-    "scoutingBoardLeave": "Volver a Observado (sale del tablero)"
+    "scoutingBoardLeave": "Volver a Observado (sale del tablero)",
+    "scoutingBoardAdd": "Añadir al tablero",
+    "scoutingBoardAddHint": "Entra en En seguimiento.",
+    "scoutingBoardAddEmpty": "Todos los jugadores ya están en el tablero."
   }
 }

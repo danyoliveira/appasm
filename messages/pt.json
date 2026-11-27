@@ -1185,7 +1185,6 @@
     "scoutingBoardButton": "Quadro",
     "scoutingBoardTitle": "Quadro de decisão",
     "scoutingBoardEmptyColumn": "Sem jogadores",
-    "scoutingBoardMaxAge": "Idade máx.",
     "scoutingBoardMoveTo": "Mudar o estado de {name}",
     "scoutingShortlistTitle": "Shortlist",
     "scoutingShortlistSubtitle": "Os teus escolhidos por posição, por ordem de preferência. Só tu vês isto.",
@@ -1221,7 +1220,9 @@
     "sidebarCollapse": "Encolher menu",
     "sidebarExpand": "Esticar menu",
     "scoutingBoardSubtitle": "Os jogadores em que estás a trabalhar, de Em seguimento em diante. Só tu vês isto.",
-    "scoutingBoardAdd": "Adicionar ao quadro…",
-    "scoutingBoardLeave": "Voltar a Observado (sai do quadro)"
+    "scoutingBoardLeave": "Voltar a Observado (sai do quadro)",
+    "scoutingBoardAdd": "Adicionar ao quadro",
+    "scoutingBoardAddHint": "Entra em Em seguimento.",
+    "scoutingBoardAddEmpty": "Todos os jogadores já estão no quadro."
   }
 }

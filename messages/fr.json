@@ -1185,7 +1185,6 @@
     "scoutingBoardButton": "Tableau",
     "scoutingBoardTitle": "Tableau de décision",
     "scoutingBoardEmptyColumn": "Aucun joueur",
-    "scoutingBoardMaxAge": "Âge max.",
     "scoutingBoardMoveTo": "Changer le statut de {name}",
     "scoutingShortlistTitle": "Shortlist",
     "scoutingShortlistSubtitle": "Tes choix par poste, par ordre de préférence. Toi seul le vois.",
@@ -1221,7 +1220,9 @@
     "sidebarCollapse": "Réduire le menu",
     "sidebarExpand": "Agrandir le menu",
     "scoutingBoardSubtitle": "Les joueurs sur lesquels tu travailles, à partir de Suivi. Toi seul le vois.",
-    "scoutingBoardAdd": "Ajouter au tableau…",
-    "scoutingBoardLeave": "Revenir à Observé (quitte le tableau)"
+    "scoutingBoardLeave": "Revenir à Observé (quitte le tableau)",
+    "scoutingBoardAdd": "Ajouter au tableau",
+    "scoutingBoardAddHint": "Il passe en Suivi.",
+    "scoutingBoardAddEmpty": "Tous les joueurs sont déjà sur le tableau."
   }
 }
