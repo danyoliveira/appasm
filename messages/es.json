@@ -1219,6 +1219,8 @@
     "scoutingBoardDropHere": "Suelta aquí",
     "scoutingBoardClosed": "Cerrados — Fichado y Descartado ({count})",
     "scoutingStatusNone": "Sin estado",
-    "scoutingBoardWithoutStatus": "{count, plural, one {# jugador aún sin estado (sin informes) no aparece en el tablero.} other {# jugadores aún sin estado (sin informes) no aparecen en el tablero.}}"
+    "scoutingBoardWithoutStatus": "{count, plural, one {# jugador aún sin estado (sin informes) no aparece en el tablero.} other {# jugadores aún sin estado (sin informes) no aparecen en el tablero.}}",
+    "sidebarCollapse": "Contraer menú",
+    "sidebarExpand": "Expandir menú"
   }
 }

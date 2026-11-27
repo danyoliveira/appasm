@@ -1219,6 +1219,8 @@
     "scoutingBoardDropHere": "Larga aqui",
     "scoutingBoardClosed": "Fechados — Contratado e Descartado ({count})",
     "scoutingStatusNone": "Sem estado",
-    "scoutingBoardWithoutStatus": "{count, plural, one {# jogador ainda sem estado (sem relatórios) não aparece no quadro.} other {# jogadores ainda sem estado (sem relatórios) não aparecem no quadro.}}"
+    "scoutingBoardWithoutStatus": "{count, plural, one {# jogador ainda sem estado (sem relatórios) não aparece no quadro.} other {# jogadores ainda sem estado (sem relatórios) não aparecem no quadro.}}",
+    "sidebarCollapse": "Encolher menu",
+    "sidebarExpand": "Esticar menu"
   }
 }

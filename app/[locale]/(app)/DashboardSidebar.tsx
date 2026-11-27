@@ -96,9 +96,35 @@ interface Props {
   avatarUrl: string | null;
   // The archive (past clubs) is the coach's alone.
   showArchive: boolean;
+  // Desktop only: folded to an icon rail to give the work area more room.
+  collapsed: boolean;
+  onToggleCollapsed: () => void;
 }
 
-export default function DashboardSidebar({ fullName, email, avatarUrl, showArchive }: Props) {
+// "Fold/unfold the sidebar": a panel with an arrow pointing the way it goes.
+function CollapseIcon({ collapsed }: { collapsed: boolean }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" strokeWidth={1.75}>
+      <rect x="3.5" y="4" width="17" height="16" rx="2" stroke="currentColor" />
+      <path d="M9 4v16" stroke="currentColor" />
+      <path
+        d={collapsed ? "m13 10 2 2-2 2" : "m15 10-2 2 2 2"}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+export default function DashboardSidebar({
+  fullName,
+  email,
+  avatarUrl,
+  showArchive,
+  collapsed,
+  onToggleCollapsed,
+}: Props) {
   const t = useTranslations("dashboard");
   const pathname = usePathname();
   const [isPending, startTransition] = useTransition();
@@ -132,10 +158,17 @@ export default function DashboardSidebar({ fullName, email, avatarUrl, showArchi
 
   return (
     <>
-      {/* Desktop rail */}
-      <aside className="sticky top-8 hidden w-60 shrink-0 flex-col self-start border-r border-border py-8 pr-6 md:flex">
-        <div className="flex items-center gap-3 pb-8">
-          <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-border bg-surface">
+      {/* Desktop rail — full width, or folded to icons only. */}
+      <aside
+        className={`sticky top-8 hidden shrink-0 flex-col self-start border-r border-border py-8 transition-[width] duration-200 md:flex ${
+          collapsed ? "w-16 items-center pr-3" : "w-60 pr-6"
+        }`}
+      >
+        <div className={`flex items-center gap-3 pb-6 ${collapsed ? "flex-col" : ""}`}>
+          <div
+            className="h-10 w-10 shrink-0 overflow-hidden rounded-full border border-border bg-surface"
+            title={collapsed ? fullName || email : undefined}
+          >
             {avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
@@ -145,25 +178,41 @@ export default function DashboardSidebar({ fullName, email, avatarUrl, showArchi
               </span>
             )}
           </div>
-          <div className="min-w-0">
-            <div className="truncate text-sm font-medium">{fullName || email}</div>
-            <div className="truncate text-xs text-muted">{email}</div>
-          </div>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium">{fullName || email}</div>
+              <div className="truncate text-xs text-muted">{email}</div>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={onToggleCollapsed}
+            aria-expanded={!collapsed}
+            aria-label={collapsed ? t("sidebarExpand") : t("sidebarCollapse")}
+            title={collapsed ? t("sidebarExpand") : t("sidebarCollapse")}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface hover:text-foreground"
+          >
+            <CollapseIcon collapsed={collapsed} />
+          </button>
         </div>
 
-        <nav className="flex flex-col gap-1">
+        <nav className={`flex flex-col gap-1 ${collapsed ? "items-center" : ""}`}>
           {navItems.map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+              title={collapsed ? item.label : undefined}
+              aria-label={collapsed ? item.label : undefined}
+              className={`flex items-center rounded-lg text-sm transition-colors ${
+                collapsed ? "h-10 w-10 justify-center" : "gap-3 px-3 py-2"
+              } ${
                 isActive(item.href, item.exact)
                   ? "bg-accent/10 font-medium text-accent"
                   : "text-muted hover:bg-surface hover:text-foreground"
               }`}
             >
               {item.icon}
-              {item.label}
+              {!collapsed && item.label}
             </Link>
           ))}
         </nav>
@@ -172,10 +221,14 @@ export default function DashboardSidebar({ fullName, email, avatarUrl, showArchi
           type="button"
           onClick={handleSignOut}
           disabled={isPending}
-          className="mt-8 flex items-center gap-3 rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-surface hover:text-foreground disabled:opacity-50"
+          title={collapsed ? t("signOutLabel") : undefined}
+          aria-label={collapsed ? t("signOutLabel") : undefined}
+          className={`mt-8 flex items-center rounded-lg text-sm text-muted transition-colors hover:bg-surface hover:text-foreground disabled:opacity-50 ${
+            collapsed ? "h-10 w-10 justify-center" : "gap-3 px-3 py-2"
+          }`}
         >
           <SignOutIcon />
-          {t("signOutLabel")}
+          {!collapsed && t("signOutLabel")}
         </button>
       </aside>
 

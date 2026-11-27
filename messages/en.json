@@ -1219,6 +1219,8 @@
     "scoutingBoardDropHere": "Drop here",
     "scoutingBoardClosed": "Closed — Signed and Discarded ({count})",
     "scoutingStatusNone": "No status",
-    "scoutingBoardWithoutStatus": "{count, plural, one {# player with no status yet (no reports) isn't on the board.} other {# players with no status yet (no reports) aren't on the board.}}"
+    "scoutingBoardWithoutStatus": "{count, plural, one {# player with no status yet (no reports) isn't on the board.} other {# players with no status yet (no reports) aren't on the board.}}",
+    "sidebarCollapse": "Collapse menu",
+    "sidebarExpand": "Expand menu"
   }
 }
