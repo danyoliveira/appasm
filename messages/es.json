@@ -1213,7 +1213,6 @@
     "scoutingColumnRatingHint": "Media de la valoración general de todos los informes",
     "scoutingColumnRecommendationHint": "Lo que aconseja el informe más reciente",
     "scoutingColumnStatusHint": "En qué fase está tu decisión sobre el jugador (solo tú lo ves)",
-    "scoutingColumnsExplained": "Última recomendación = lo que aconseja el informe más reciente. Estado = en qué fase está tu decisión (solo tú lo ves).",
     "scoutingBoardSubtitle": "En qué fase está cada jugador. Solo tú lo ves.",
     "scoutingBoardHowTo": "Arrastra una tarjeta a otra columna, o usa los botones de la tarjeta: ‹ vuelve una fase, el botón del medio avanza, ⋯ elige cualquier estado (incl. Descartado).",
     "scoutingBoardMoveToStatus": "Pasar a {status}",

@@ -1213,7 +1213,6 @@
     "scoutingColumnRatingHint": "Average overall rating across all reports",
     "scoutingColumnRecommendationHint": "What the most recent report advises",
     "scoutingColumnStatusHint": "Where your decision on the player stands (only you can see this)",
-    "scoutingColumnsExplained": "Latest recommendation = what the most recent report advises. Status = where your decision stands (only you can see it).",
     "scoutingBoardSubtitle": "Where each player stands. Only you can see this.",
     "scoutingBoardHowTo": "Drag a card to another column, or use the card's buttons: ‹ goes back a step, the middle button moves forward, ⋯ picks any status (incl. Discarded).",
     "scoutingBoardMoveToStatus": "Move to {status}",

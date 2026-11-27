@@ -292,11 +292,6 @@ export default function ScoutingList({ rows, isCoach }: { rows: ScoutingListRow[
             {isCoach && <span title={t("scoutingColumnStatusHint")}>{t("scoutingStatusLabel")}</span>}
             {isCoach && <span />}
           </div>
-          {isCoach && (
-            <p className="hidden border-b border-border px-4 py-1.5 text-[11px] text-muted md:block">
-              {t("scoutingColumnsExplained")}
-            </p>
-          )}
 
           <ul className="divide-y divide-border">
             {visible.map((r) => (

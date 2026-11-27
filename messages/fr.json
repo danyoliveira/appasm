@@ -1213,7 +1213,6 @@
     "scoutingColumnRatingHint": "Moyenne de la note globale de tous les rapports",
     "scoutingColumnRecommendationHint": "Ce que conseille le rapport le plus récent",
     "scoutingColumnStatusHint": "Où en est ta décision sur le joueur (toi seul le vois)",
-    "scoutingColumnsExplained": "Dernière recommandation = ce que conseille le rapport le plus récent. Statut = où en est ta décision (toi seul le vois).",
     "scoutingBoardSubtitle": "Où en est chaque joueur. Toi seul le vois.",
     "scoutingBoardHowTo": "Fais glisser une carte vers une autre colonne, ou utilise ses boutons : ‹ recule d'une étape, le bouton du milieu avance, ⋯ choisit n'importe quel statut (y compris Écarté).",
     "scoutingBoardMoveToStatus": "Passer à {status}",
