@@ -1,3 +1,4 @@
+import { selectClubProfile } from "@/lib/clubProfile";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Locale } from "@/i18n/routing";
 import { createClient } from "@/lib/supabase/server";
@@ -22,7 +23,7 @@ export default async function NotesPage({ params }: { params: Promise<{ locale: 
 
   const [{ data: profile }, { data: coachProfile }] = await Promise.all([
     supabase.from("profiles").select("role").eq("id", user.id).maybeSingle(),
-    supabase.from("profiles").select("api_football_team_id").eq("role", "coach").maybeSingle(),
+    selectClubProfile(supabase),
   ]);
   const teamId = coachProfile?.api_football_team_id ?? null;
   const isCoach = profile?.role === "coach";

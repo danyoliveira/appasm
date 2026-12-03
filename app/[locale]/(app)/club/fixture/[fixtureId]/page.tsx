@@ -1,3 +1,4 @@
+import { selectClubProfile } from "@/lib/clubProfile";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Locale } from "@/i18n/routing";
 import { Link } from "@/i18n/navigation";
@@ -74,11 +75,7 @@ export default async function FixtureDetailPage({
   }
 
   const supabase = await createClient();
-  const { data: coachProfile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("role", "coach")
-    .maybeSingle();
+  const { data: coachProfile } = await selectClubProfile(supabase);
   const teamId = coachProfile?.api_football_team_id ?? null;
 
   // No API-Football score yet → the ASM Live Mode one.

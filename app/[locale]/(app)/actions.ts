@@ -1,5 +1,6 @@
 "use server";
 
+import { selectClubProfile } from "@/lib/clubProfile";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -63,11 +64,7 @@ export async function getOpponentPickerData(): Promise<{
   } = await supabase.auth.getUser();
   if (!user) return { countries: [], defaultCountry: null, ownTeamId: null };
 
-  const { data: coachProfile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("role", "coach")
-    .maybeSingle();
+  const { data: coachProfile } = await selectClubProfile(supabase);
   const teamId = coachProfile?.api_football_team_id ?? null;
 
   const [countries, teamInfo] = await Promise.all([
@@ -133,11 +130,7 @@ export async function createManualPreparation(
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Not authenticated");
 
-  const { data: coachProfile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("role", "coach")
-    .maybeSingle();
+  const { data: coachProfile } = await selectClubProfile(supabase);
   const teamId = coachProfile?.api_football_team_id;
   if (!teamId) throw new Error("No club selected yet");
 
@@ -198,11 +191,7 @@ export async function updateManualPreparation(
 // kicked off keep the fields they started with; the next ones use these.
 export async function saveLiveStatConfig(config: LiveStatConfig) {
   const { supabase, coachId } = await requireCoach();
-  const { data: coachProfile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("role", "coach")
-    .maybeSingle();
+  const { data: coachProfile } = await selectClubProfile(supabase);
   const teamId = coachProfile?.api_football_team_id;
   if (!teamId) throw new Error("No club selected yet");
 
@@ -272,11 +261,7 @@ export async function setPreparationFinished(preparationKey: string, finished: b
     if (error) throw new Error(error.message);
     if (!data?.length) throw new Error("Preparation not updated");
   } else {
-    const { data: coachProfile } = await supabase
-      .from("profiles")
-      .select("api_football_team_id")
-      .eq("role", "coach")
-      .maybeSingle();
+    const { data: coachProfile } = await selectClubProfile(supabase);
     const teamId = coachProfile?.api_football_team_id;
     if (!teamId) throw new Error("No club selected yet");
 
@@ -309,11 +294,7 @@ export async function savePostGameNotes(preparationKey: string, notes: string) {
     if (error) throw new Error(error.message);
     if (!data?.length) throw new Error("Preparation not updated");
   } else {
-    const { data: coachProfile } = await supabase
-      .from("profiles")
-      .select("api_football_team_id")
-      .eq("role", "coach")
-      .maybeSingle();
+    const { data: coachProfile } = await selectClubProfile(supabase);
     const teamId = coachProfile?.api_football_team_id;
     if (!teamId) throw new Error("No club selected yet");
 
@@ -378,11 +359,7 @@ export async function addPreparationVideo(
     throw new Error("Invalid URL");
   }
 
-  const { data: coachProfile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("role", "coach")
-    .maybeSingle();
+  const { data: coachProfile } = await selectClubProfile(supabase);
   const teamId = coachProfile?.api_football_team_id;
   if (!teamId) throw new Error("No club selected yet");
 
@@ -522,11 +499,7 @@ export async function addTacticalSnapshot(
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Not authenticated");
 
-  const { data: coachProfile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("role", "coach")
-    .maybeSingle();
+  const { data: coachProfile } = await selectClubProfile(supabase);
   const teamId = coachProfile?.api_football_team_id;
   if (!teamId) throw new Error("No club selected yet");
 
@@ -603,17 +576,16 @@ export async function updateClub(teamId: number) {
   } = await supabase.auth.getUser();
   if (!user) throw new Error("Not authenticated");
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("id", user.id)
-    .maybeSingle();
+  // The club is shared by every coach: read it the way the rest of the app
+  // does, and write the new one to all coaches so they stay on the same club.
+  const { data: profile } = await selectClubProfile(supabase);
   const previousTeamId = profile?.api_football_team_id ?? null;
 
-  const { error } = await supabase
+  const { data: me } = await supabase.from("profiles").select("role").eq("id", user.id).maybeSingle();
+  const update = supabase
     .from("profiles")
-    .update({ api_football_team_id: teamId, updated_at: new Date().toISOString() })
-    .eq("id", user.id);
+    .update({ api_football_team_id: teamId, updated_at: new Date().toISOString() });
+  const { error } = await (me?.role === "coach" ? update.eq("role", "coach") : update.eq("id", user.id));
 
   if (error) throw new Error(error.message);
 
@@ -665,9 +637,9 @@ export async function createInvite(
   formData: FormData,
 ): Promise<InviteState> {
   const email = (formData.get("email") as string)?.trim();
-  // Every invite is view-only for now ("Edição" is hidden until it has
-  // permissions of its own), whatever the form sends.
-  const role = "viewer";
+  // "Visualização" or "Treinador" (full access). "Edição" stays hidden until
+  // it has permissions of its own; anything else falls back to view-only.
+  const role = formData.get("role") === "coach" ? "coach" : "viewer";
   const locale = (formData.get("locale") as string) || "pt";
   if (!email) return { error: "invalid-email" };
 
@@ -773,13 +745,20 @@ async function requireCoach() {
   return { supabase, coachId: user.id };
 }
 
-export async function updateMemberRole(memberId: string, role: "member" | "viewer") {
+export async function updateMemberRole(memberId: string, role: "coach" | "member" | "viewer") {
   const { supabase, coachId } = await requireCoach();
   if (memberId === coachId) throw new Error("Cannot change your own role");
 
+  // A new coach takes on the club the other coaches are on.
+  const clubTeamId = role === "coach" ? ((await selectClubProfile(supabase)).data?.api_football_team_id ?? null) : undefined;
+
   const { error } = await supabase
     .from("profiles")
-    .update({ role, updated_at: new Date().toISOString() })
+    .update({
+      role,
+      updated_at: new Date().toISOString(),
+      ...(clubTeamId !== undefined ? { api_football_team_id: clubTeamId } : {}),
+    })
     .eq("id", memberId);
 
   if (error) throw new Error(error.message);

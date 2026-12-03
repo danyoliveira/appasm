@@ -63,7 +63,8 @@ export default function MembersSection({
     });
   }
 
-  const roleLabel = (role: string) => (role === "viewer" ? t("roleViewer") : t("roleMember"));
+  const roleLabel = (role: string) =>
+    role === "coach" ? t("roleCoach") : role === "viewer" ? t("roleViewer") : t("roleMember");
 
   return (
     <div>
@@ -89,28 +90,23 @@ export default function MembersSection({
                   <div className="truncate text-xs text-muted">{member.email}</div>
                 </div>
 
-                {/* New people only ever get "Visualização". Someone still on
-                    the old "Edição" access keeps the picker, so they can be
-                    moved over. */}
-                {member.role !== "member" ? (
-                  <span className="rounded-lg border border-border bg-surface px-2.5 py-1.5 text-sm text-muted">
-                    {roleLabel(member.role)}
-                  </span>
-                ) : (
+                {/* "Visualização" or "Treinador". "Edição" is only listed for
+                    someone still on that old access, so they can be moved
+                    over. */}
                 <select
                   value={member.role}
                   disabled={isPending || revoked}
                   aria-label={t("inviteRoleLabel")}
                   onChange={(e) => {
-                    const role = e.target.value as "member" | "viewer";
+                    const role = e.target.value as "coach" | "member" | "viewer";
                     run(() => updateMemberRole(member.id, role));
                   }}
                   className="rounded-lg border border-border bg-surface px-2 py-1.5 text-sm outline-none focus:border-accent disabled:opacity-50"
                 >
-                  <option value="member">{t("roleMember")}</option>
+                  {member.role === "member" && <option value="member">{t("roleMember")}</option>}
                   <option value="viewer">{t("roleViewer")}</option>
+                  <option value="coach">{t("roleCoach")}</option>
                 </select>
-                )}
 
                 <button
                   type="button"

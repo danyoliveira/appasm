@@ -1,3 +1,4 @@
+import { selectClubProfile } from "@/lib/clubProfile";
 import { getTranslations } from "next-intl/server";
 import type { Locale } from "@/i18n/routing";
 import { Link } from "@/i18n/navigation";
@@ -37,7 +38,7 @@ export default async function ManualFixtureDetail({
       )
       .eq("id", manualId)
       .maybeSingle(),
-    supabase.from("profiles").select("api_football_team_id").eq("role", "coach").maybeSingle(),
+    selectClubProfile(supabase),
   ]);
 
   if (!row) {

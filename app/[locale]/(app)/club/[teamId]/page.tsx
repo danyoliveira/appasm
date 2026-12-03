@@ -1,3 +1,4 @@
+import { selectClubProfile } from "@/lib/clubProfile";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -47,11 +48,7 @@ export default async function ClubDetailPage({
   // sort/filter). Redirect there instead of rendering a second, lesser
   // version of the same club.
   const supabase = await createClient();
-  const { data: coachProfile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("role", "coach")
-    .maybeSingle();
+  const { data: coachProfile } = await selectClubProfile(supabase);
   if (coachProfile?.api_football_team_id === teamId) {
     redirect(`/${locale}/club`);
   }

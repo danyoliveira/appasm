@@ -14,6 +14,7 @@ export default function InviteForm() {
   const router = useRouter();
   const [state, formAction, pending] = useActionState(createInvite, initialState);
   const [copied, setCopied] = useState(false);
+  const [role, setRole] = useState<"viewer" | "coach">("viewer");
 
   const fullUrl =
     state.invitePath && typeof window !== "undefined"
@@ -36,7 +37,7 @@ export default function InviteForm() {
     <div>
       <SectionHeading icon="at" title={t("inviteSectionTitle")} />
       <p className="mt-2 text-sm text-muted">
-        {t("inviteHint")} {t("inviteViewOnlyHint")}
+        {t("inviteHint")} {role === "coach" ? t("inviteCoachHint") : t("inviteViewOnlyHint")}
       </p>
       <form action={formAction} className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
         <input type="hidden" name="locale" value={locale} />
@@ -50,14 +51,19 @@ export default function InviteForm() {
             className="rounded-lg border border-border bg-background px-3 py-2 font-normal text-foreground outline-none focus:border-accent"
           />
         </label>
-        {/* Only "Visualização" is on offer for now — "Edição" stays hidden
-            until it has permissions of its own. */}
-        <div className="flex flex-col gap-1 text-sm font-medium">
+        {/* "Edição" stays hidden until it has permissions of its own. */}
+        <label className="flex flex-col gap-1 text-sm font-medium">
           {t("inviteRoleLabel")}
-          <span className="rounded-lg border border-border bg-background px-3 py-2 font-normal text-muted">
-            {t("roleViewer")}
-          </span>
-        </div>
+          <select
+            name="role"
+            value={role}
+            onChange={(e) => setRole(e.target.value as "viewer" | "coach")}
+            className="rounded-lg border border-border bg-background px-3 py-2 font-normal text-foreground outline-none focus:border-accent"
+          >
+            <option value="viewer">{t("roleViewer")}</option>
+            <option value="coach">{t("roleCoach")}</option>
+          </select>
+        </label>
         <button
           type="submit"
           disabled={pending}

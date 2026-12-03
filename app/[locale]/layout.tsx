@@ -1,3 +1,4 @@
+import { selectClubProfile } from "@/lib/clubProfile";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { NextIntlClientProvider, hasLocale } from "next-intl";
@@ -78,11 +79,7 @@ export default async function LocaleLayout({
       } = await supabase.auth.getUser();
 
       if (user) {
-        const { data: coachProfile } = await supabase
-          .from("profiles")
-          .select("api_football_team_id")
-          .eq("role", "coach")
-          .maybeSingle();
+        const { data: coachProfile } = await selectClubProfile(supabase);
         const teamId = coachProfile?.api_football_team_id ?? null;
 
         if (teamId) {

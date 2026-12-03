@@ -1,3 +1,4 @@
+import { selectClubProfile } from "@/lib/clubProfile";
 import { localizedNationality } from "@/lib/api-football/flags";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Locale } from "@/i18n/routing";
@@ -185,11 +186,7 @@ export default async function PlayerDetailPage({
     .maybeSingle();
   const isCoach = profile?.role === "coach";
 
-  const { data: coachProfile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("role", "coach")
-    .maybeSingle();
+  const { data: coachProfile } = await selectClubProfile(supabase);
 
   const teamId = coachProfile?.api_football_team_id ?? null;
   if (!teamId) return null;

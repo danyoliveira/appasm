@@ -61,7 +61,7 @@ A chave `API_FOOTBALL_KEY` é partilhada entre dev e produção (só há uma sub
 3. Ao submeter: valida o token no servidor (`lib/invites.ts`, cliente service-role), cria a conta com `supabase.auth.admin.createUser` (não usa o registo público, que está desligado), o trigger da base de dados cria o perfil (`role='member'`) e marca o convite como aceite, tudo atomicamente. Entra logo autenticado no dashboard.
 4. **Sem envio de email** — o link é copiado e enviado manualmente (WhatsApp/email) pelo André. Fora de âmbito da v1: infraestrutura de envio de email, reset de password, reenviar convite pela UI.
 
-Cada convite tem um papel associado, `member` ou `viewer` (por agora sem diferença de permissões entre os dois — é só para preparar o terreno para o futuro). O André pode mudar o papel de qualquer pessoa depois, e revogar/reativar o acesso dela a qualquer momento, na secção "Pessoas com acesso" do dashboard — só ele (role `coach`) vê essa secção. Revogar não apaga a conta, só bloqueia o login seguinte (e termina a sessão já ativa, se houver) até ser reativada.
+Cada convite tem um papel associado: `viewer` (só consulta) ou `coach` (acesso total, igual ao do André — precisa da migração `0067_invite_coach.sql`). O antigo `member` ("Edição") já não é oferecido em convites. Pode haver vários coaches: o clube é partilhado, e mudar de clube muda-o para todos. O André pode mudar o papel de qualquer pessoa depois, e revogar/reativar o acesso dela a qualquer momento, na secção "Pessoas com acesso" do dashboard — só ele (role `coach`) vê essa secção. Revogar não apaga a conta, só bloqueia o login seguinte (e termina a sessão já ativa, se houver) até ser reativada.
 
 ## Escolha de clube
 

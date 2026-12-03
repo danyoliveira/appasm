@@ -1,3 +1,4 @@
+import { selectClubProfile } from "@/lib/clubProfile";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { Locale } from "@/i18n/routing";
 import { Link } from "@/i18n/navigation";
@@ -50,11 +51,7 @@ export default async function RefereesPage({
   } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const { data: coachProfile } = await supabase
-    .from("profiles")
-    .select("api_football_team_id")
-    .eq("role", "coach")
-    .maybeSingle();
+  const { data: coachProfile } = await selectClubProfile(supabase);
   const teamId = coachProfile?.api_football_team_id ?? null;
 
   const competitions = teamId

@@ -473,6 +473,7 @@
     "profileChangePhoto": "Changer la photo",
     "inviteHint": "Génère un lien d'invitation et envoie-le à la personne. Le lien ne fonctionne que pour cet e-mail et pendant 7 jours.",
     "inviteViewOnlyHint": "La personne arrive avec un accès en consultation : elle consulte les informations du club, sans rien modifier.",
+    "inviteCoachHint": "La personne arrive comme entraîneur : le même accès complet que toi, y compris inviter et gérer les personnes.",
     "inviteReadyHint": "Invitation créée. Copie le lien et envoie-le à la personne.",
     "inviteError": "L'invitation n'a pas pu être créée. Réessaie.",
     "memberRevokedBadge": "Accès révoqué",
